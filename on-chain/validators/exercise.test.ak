@@ -3,7 +3,7 @@ use cardano/assets
 use cardano/transaction.{Input, Output, OutputReference, Transaction}
 use equity
 use equityledger/fixtures.{
-  company, departed, exercise_tx, grant, grant_ref, policy,
+  company, departed, exercise_tx, grant, grant_box, grant_ref, policy,
 }
 use equityledger/types.{Exercise, Grant, MintShares}
 
@@ -99,4 +99,49 @@ test cannot_exercise_with_a_range_past_the_window() fail {
     100,
     Transaction { ..tx, validity_range: interval.between(700, 800) },
   )
+}
+
+// --- E4: how many? (Ana left at 250: 2 steps, so 200 options vested) ---
+
+// exercising everything that vested is fine
+test ana_exercises_all_200() {
+  exercise(200, exercise_tx(200))
+}
+
+test cannot_exercise_more_than_vested() fail {
+  exercise(201, exercise_tx(201))
+}
+
+test cannot_exercise_zero() fail {
+  exercise(0, exercise_tx(0))
+}
+
+// a negative quantity would lower `exercised` and free up options again
+test cannot_exercise_a_negative_quantity() fail {
+  exercise(-50, exercise_tx(-50))
+}
+
+// 150 already exercised + 100 more = 250 > 200 vested
+test cannot_exercise_beyond_vested_over_two_rounds() fail {
+  let before = Grant { ..departed(), exercised: 150 }
+  let tx = exercise_tx(100)
+  expect [_, payment] = tx.outputs
+  let after = grant_box(Grant { ..departed(), exercised: 250 })
+  exercise_grant(before, 100, Transaction { ..tx, outputs: [after, payment] })
+}
+
+// the grant box must record the exercise, or Ana could repeat it forever
+test grant_box_must_count_the_exercise() fail {
+  let tx = exercise_tx(100)
+  expect [_, payment] = tx.outputs
+  exercise(100, Transaction { ..tx, outputs: [grant_box(departed()), payment] })
+}
+
+test exercise_cannot_change_other_fields() fail {
+  let tx = exercise_tx(100)
+  expect [_, payment] = tx.outputs
+  let changed = grant_box(
+    Grant { ..departed(), exercised: 100, total_options: 5000 },
+  )
+  exercise(100, Transaction { ..tx, outputs: [changed, payment] })
 }

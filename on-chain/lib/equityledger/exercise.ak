@@ -2,10 +2,11 @@ use aiken/collection/list
 use aiken/interval
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{OutputReference, Transaction}
+use cardano/transaction.{InlineDatum, OutputReference, Transaction}
 use contracts_library/authorization
 use equityledger/depart.{is_sealed}
 use equityledger/types.{Grant}
+use equityledger/vesting.{vested}
 
 /// Spend side of an exercise: the grant box being spent.
 pub fn validate_exercise(
@@ -16,7 +17,14 @@ pub fn validate_exercise(
   self: Transaction,
 ) -> Bool {
   expect Some(own_input) = transaction.find_input(self.inputs, own_ref)
-  expect Script(own_hash) = own_input.output.address.payment_credential
+  let own_address = own_input.output.address
+  expect Script(own_hash) = own_address.payment_credential
+  expect [new_box] = list.filter(
+    self.outputs,
+    fn(output) { output.address == own_address },
+  )
+  expect InlineDatum(data) = new_box.datum
+  expect new_grant: Grant = data
 
   let by_employee = authorization.is_authorized(
     grant.employee,
@@ -26,6 +34,7 @@ pub fn validate_exercise(
   // model B: only after leaving, and only until the window closes
   expect Some(left_at) = grant.left_at
   let window_closes = left_at + grant.exercise_window
+  let total_exercised = grant.exercised + quantity
 
   let grant_boxes_spent = list.filter(
     self.inputs,
@@ -38,6 +47,9 @@ pub fn validate_exercise(
     list.length(grant_boxes_spent) == 1,
     interval.is_entirely_after(self.validity_range, left_at),
     interval.is_entirely_before(self.validity_range, window_closes),
+    quantity > 0,
+    total_exercised <= vested(grant, left_at),
+    new_grant == Grant { ..grant, exercised: total_exercised },
   }
 }
 
