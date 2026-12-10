@@ -2,7 +2,7 @@ use aiken/cbor
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/crypto
-use cardano/address.{Credential}
+use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use contracts_library/authorization
@@ -32,5 +32,14 @@ pub fn validate_create(
     name,
     1,
   )
-  seed_spent && by_company && minted_one_seal
+  expect [box] = list.filter(
+    self.outputs,
+    fn(output) { output.address.payment_credential == Script(policy_id) },
+  )
+  let only_ada_and_seal = assets.without_lovelace(box.value) == assets.from_asset(
+    policy_id,
+    name,
+    1,
+  )
+  seed_spent && by_company && minted_one_seal && only_ada_and_seal
 }
