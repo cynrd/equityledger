@@ -1,6 +1,7 @@
 //// Test fixtures: a standard grant and helpers that build transactions.
 
 use aiken/crypto.{VerificationKeyHash}
+use aiken/interval
 use cardano/address.{Credential, VerificationKey}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{
@@ -57,5 +58,41 @@ pub fn create_tx(signer: VerificationKeyHash, datum: Grant) -> Transaction {
       },
     ],
     extra_signatories: [signer],
+  }
+}
+
+pub const grant_ref: OutputReference =
+  OutputReference { transaction_id: "grant-tx", output_index: 0 }
+
+/// Ana's grant box at the script address: 2 ADA, the seal and the datum.
+pub fn grant_box(datum: Grant) -> Output {
+  Output {
+    address: address.from_script(policy),
+    value: assets.add(
+      assets.from_lovelace(2_000_000),
+      policy,
+      seal_name(acme_seed),
+      1,
+    ),
+    datum: InlineDatum(datum),
+    reference_script: None,
+  }
+}
+
+/// Spend the grant box `old` and recreate it as `new`, signed by `signers`,
+/// valid between `from` and `to`.
+pub fn depart_tx(
+  signers: List<VerificationKeyHash>,
+  from: Int,
+  to: Int,
+  old: Grant,
+  new: Grant,
+) -> Transaction {
+  Transaction {
+    ..transaction.placeholder,
+    inputs: [Input { output_reference: grant_ref, output: grant_box(old) }],
+    outputs: [grant_box(new)],
+    extra_signatories: signers,
+    validity_range: interval.between(from, to),
   }
 }

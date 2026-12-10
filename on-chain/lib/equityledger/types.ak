@@ -18,3 +18,9 @@ pub type Grant {
 pub type MintAction {
   CreateGrant { seed: OutputReference }
 }
+
+pub type GrantAction {
+  /// Record the departure. Both company and employee signing: any agreed date.
+  /// Only one of them: the date must be "now" (the transaction's time).
+  Depart { left_at: Int }
+}

@@ -1,13 +1,27 @@
 use cardano/address.{Credential}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{Transaction}
+use cardano/transaction.{OutputReference, Transaction}
 use equityledger/create.{validate_create}
-use equityledger/types.{CreateGrant, MintAction}
+use equityledger/depart.{validate_depart}
+use equityledger/types.{CreateGrant, Depart, Grant, GrantAction, MintAction}
 
 validator equity(company: Credential) {
   mint(action: MintAction, policy_id: PolicyId, self: Transaction) {
     when action is {
       CreateGrant { seed } -> validate_create(company, seed, policy_id, self)
+    }
+  }
+
+  spend(
+    datum: Option<Grant>,
+    action: GrantAction,
+    own_ref: OutputReference,
+    self: Transaction,
+  ) {
+    expect Some(grant) = datum
+    when action is {
+      Depart { left_at } ->
+        validate_depart(company, grant, left_at, own_ref, self)
     }
   }
 
