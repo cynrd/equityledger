@@ -1,0 +1,51 @@
+# Security
+
+How EquityLedger's validator (`on-chain/validators/equity.ak`) handles the known classes of
+Cardano smart-contract vulnerabilities. Each "Covered" row names the rule and the test that
+proves it. Tests run with `just test-on-chain`.
+
+## What the contract protects
+
+- Only the company creates grants, and each grant box carries a unique **seal** token.
+- Vesting follows the grant's schedule, stops at departure, and nobody can change it afterwards.
+- Either side can record a departure; a one-sided record must use today's date.
+- Only the employee exercises, only after leaving and within the window, never more than vested.
+- The company is paid in full, in the same transaction that mints the employee's SHARE tokens.
+
+## Vulnerability checklist
+
+| Vulnerability | Status | How | Tests |
+|---|---|---|---|
+| Double satisfaction | Covered | one grant box per exercise; the payment names the grant box (`InlineDatum(own_ref)`) | `cannot_exercise_two_grants_at_once`, `payment_must_name_the_grant_box`, `payment_cannot_name_another_grant_box` |
+| Missing UTxO authentication | Covered | spends require the seal (`is_sealed`); a SHARE token is not a seal | `fake_grant_box_is_rejected`, `fake_grant_box_cannot_be_exercised`, `a_share_token_is_not_a_seal` |
+| Time handling | Covered | one-sided departure: date inside a validity range at most 1 day wide; exercise: range entirely after leaving and entirely before the window closes | `acme_alone_cannot_backdate`, `ana_alone_cannot_postdate`, `acme_alone_cannot_use_a_wide_time_window`, `cannot_exercise_after_the_window`, `cannot_exercise_with_a_range_past_the_window` |
+| Token security (minting) | Covered | creation mints exactly one seal; SHARE only during an exercise, exactly the exercised quantity | `cannot_mint_extra_shares_at_creation`, `cannot_mint_more_shares_than_exercised`, `must_mint_all_exercised_shares` |
+| Other token name | Covered | the whole token list of our policy is compared, not just one name | `cannot_mint_extra_shares_at_creation`, `cannot_mint_a_seal_with_the_shares` |
+| Other redeemer | Covered | the SHARE mint reads the grant box's redeemer and requires `Exercise` | `cannot_mint_shares_in_a_departure` |
+| Unbounded value | Covered | grant box holds only ADA + seal at creation; its value never changes afterwards | `cannot_create_with_junk_tokens`, `cannot_take_the_ada`, `grant_box_keeps_its_value` |
+| Unbounded datum | Covered | the datum is a fixed record, checked at creation and compared field by field on every spend | `cannot_change_other_fields`, `exercise_cannot_change_other_fields` |
+| Arbitrary datum | Covered | the continuing box's datum must equal the old one plus the allowed change | `datum_must_record_the_same_date`, `grant_box_must_count_the_exercise` |
+| UTxO contention | Covered by design | one box per grant: employees never compete for the same box | — |
+| Cheap spam | Covered | junk boxes sent to the script address have no seal and are ignored | `fake_grant_box_is_rejected` |
+| Unbounded inputs | Low risk | validators filter `inputs`/`outputs` once; transaction size bounds them | — |
+| Missed input | Covered | exercise allows exactly one input from our script; departure exactly one continuing output | `cannot_exercise_two_grants_at_once` |
+| Insufficient staking control | **Known limit** | rules check the payment part of addresses only: whoever builds the transaction can attach their own stake key to the grant box (2 ADA) or to the company's payment output, and collect the staking rewards on that ADA | — |
+| Signature domain separation | Not applicable | no off-chain signed messages | — |
+| Certificate deregistration | Not applicable | no staking scripts | — |
+| Evaluation order | Not applicable | no logic depends on the order handlers run in | — |
+| Hash grinding | Not applicable | the seal name hashes a spent UTxO reference, which cannot be chosen freely | — |
+
+## Found during the review
+
+- **A SHARE token could pose as a seal** (10 Dec). `is_sealed` accepted any single token of our
+  policy. Since SHARE is minted by the same policy and is fungible, an employee holding one share
+  could build a fake grant box (price 0, huge total) and mint shares for free. Fixed: a SHARE token
+  never counts as a seal. Test: `a_share_token_is_not_a_seal`.
+
+## Known limits (not fixed in this version)
+
+- Staking control (above).
+- Grant boxes have no closing action yet: their 2 ADA stays locked, and unexercised options are not
+  returned to the company after the window (planned: reclaim).
+- One departure record per grant (an employee with two grants needs two records).
+- Pre-release, unaudited ContractsLibrary (beta) dependency.
