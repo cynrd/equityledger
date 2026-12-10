@@ -1,6 +1,9 @@
 use aiken/interval
+use cardano/address
 use cardano/assets
-use cardano/transaction.{Input, Output, OutputReference, Transaction}
+use cardano/transaction.{
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+}
 use equity
 use equityledger/fixtures.{
   company, departed, exercise_tx, grant, grant_box, grant_ref, policy,
@@ -144,4 +147,61 @@ test exercise_cannot_change_other_fields() fail {
     Grant { ..departed(), exercised: 100, total_options: 5000 },
   )
   exercise(100, Transaction { ..tx, outputs: [changed, payment] })
+}
+
+// --- E5: is the company paid? (100 options x 2 ADA = 200 ADA) ---
+
+test company_must_be_paid() fail {
+  let tx = exercise_tx(100)
+  expect [box, _] = tx.outputs
+  exercise(100, Transaction { ..tx, outputs: [box] })
+}
+
+test company_must_be_paid_in_full() fail {
+  let tx = exercise_tx(100)
+  expect [box, payment] = tx.outputs
+  let short = Output { ..payment, value: assets.from_lovelace(199_999_999) }
+  exercise(100, Transaction { ..tx, outputs: [box, short] })
+}
+
+test payment_must_go_to_the_company() fail {
+  let tx = exercise_tx(100)
+  expect [box, payment] = tx.outputs
+  let to_eve = Output {
+    ..payment,
+    address: address.from_verification_key("eve"),
+  }
+  exercise(100, Transaction { ..tx, outputs: [box, to_eve] })
+}
+
+// the payment names the grant box it pays for; an untagged payment could be
+// counted by another contract in the same transaction (double satisfaction)
+test payment_must_name_the_grant_box() fail {
+  let tx = exercise_tx(100)
+  expect [box, payment] = tx.outputs
+  let untagged = Output { ..payment, datum: NoDatum }
+  exercise(100, Transaction { ..tx, outputs: [box, untagged] })
+}
+
+test payment_cannot_name_another_grant_box() fail {
+  let tx = exercise_tx(100)
+  expect [box, payment] = tx.outputs
+  let other = Output {
+    ..payment,
+    datum: InlineDatum(
+      OutputReference { transaction_id: "other-grant", output_index: 0 },
+    ),
+  }
+  exercise(100, Transaction { ..tx, outputs: [box, other] })
+}
+
+// the grant box keeps its 2 ADA and its seal
+test grant_box_keeps_its_value() fail {
+  let tx = exercise_tx(100)
+  expect [box, payment] = tx.outputs
+  let poorer = Output {
+    ..box,
+    value: assets.add(box.value, "", "", -1_000_000),
+  }
+  exercise(100, Transaction { ..tx, outputs: [poorer, payment] })
 }

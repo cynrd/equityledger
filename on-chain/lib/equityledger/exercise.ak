@@ -36,6 +36,20 @@ pub fn validate_exercise(
   let window_closes = left_at + grant.exercise_window
   let total_exercised = grant.exercised + quantity
 
+  // the company receives quantity x price in one output that names this
+  // grant box, so the same payment cannot be counted for anything else
+  let price_to_pay = quantity * grant.exercise_price
+  let company_paid = list.any(
+    self.outputs,
+    fn(output) {
+      and {
+        output.address.payment_credential == company,
+        assets.lovelace_of(output.value) >= price_to_pay,
+        output.datum == InlineDatum(own_ref),
+      }
+    },
+  )
+
   let grant_boxes_spent = list.filter(
     self.inputs,
     fn(input) { input.output.address.payment_credential == Script(own_hash) },
@@ -50,6 +64,8 @@ pub fn validate_exercise(
     quantity > 0,
     total_exercised <= vested(grant, left_at),
     new_grant == Grant { ..grant, exercised: total_exercised },
+    company_paid,
+    new_box.value == own_input.output.value,
   }
 }
 
