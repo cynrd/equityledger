@@ -1,12 +1,11 @@
-use aiken/collection/dict
 use aiken/collection/list
 use aiken/interval.{Finite}
 use cardano/address.{Credential, Script}
-use cardano/assets
 use cardano/transaction.{
   InlineDatum, Output, OutputReference, Transaction, ValidityRange,
 }
 use contracts_library/authorization
+use equityledger/seal.{is_sealed}
 use equityledger/types.{Grant}
 
 /// How wide the validity range may be when one party records "now": 1 day.
@@ -64,14 +63,6 @@ fn is_now(range: ValidityRange, time: Int) -> Bool {
         time <= to,
         to - from <= one_day,
       }
-    _ -> False
-  }
-}
-
-/// A real grant box holds exactly one token of our policy: its seal.
-pub fn is_sealed(box: Output, own_policy: ByteArray) -> Bool {
-  when dict.to_pairs(assets.tokens(box.value, own_policy)) is {
-    [Pair(_, 1)] -> True
     _ -> False
   }
 }

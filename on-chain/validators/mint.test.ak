@@ -2,8 +2,8 @@ use cardano/address
 use cardano/assets
 use cardano/transaction.{Output, OutputReference, Transaction}
 use equity
-use equityledger/create.{seal_name}
 use equityledger/fixtures.{acme_seed, company, create_tx, grant, policy}
+use equityledger/seal.{seal_name}
 use equityledger/types.{CreateGrant, Grant}
 
 test acme_creates_grant() {

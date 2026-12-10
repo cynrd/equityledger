@@ -6,10 +6,10 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Spend, Transaction,
 }
 use equity
-use equityledger/create.{seal_name}
 use equityledger/fixtures.{
   acme_seed, company, departed, exercise_tx, grant, grant_box, grant_ref, policy,
 }
+use equityledger/seal.{seal_name}
 use equityledger/types.{Depart, Exercise, Grant, MintShares, share_name}
 
 /// A real exercise runs both handlers: spend (the grant box) and mint (shares).
@@ -269,5 +269,40 @@ test cannot_mint_shares_without_a_grant_box() fail {
     MintShares,
     policy,
     Transaction { ..tx, inputs: [], redeemers: [] },
+  )
+}
+
+// --- security pass 1 ---
+
+// missing-utxo-authentication: SHARE tokens are fungible and Ana owns some.
+// A box holding 1 SHARE "looks sealed" (one token of our policy, quantity 1).
+// With a fake datum (price 0, huge total) it must not allow minting shares.
+test a_share_token_is_not_a_seal() fail {
+  let fake_grant = Grant {
+    ..departed(),
+    total_options: 1_000_000,
+    exercise_price: 0,
+  }
+  let fake_box = Output {
+    ..grant_box(fake_grant),
+    value: assets.add(assets.from_lovelace(2_000_000), policy, share_name, 1),
+  }
+  let tx = exercise_tx(100)
+  expect [input] = tx.inputs
+  expect [_, payment] = tx.outputs
+  exercise_grant(
+    fake_grant,
+    100,
+    Transaction {
+      ..tx,
+      inputs: [Input { ..input, output: fake_box }],
+      outputs: [
+        Output {
+          ..fake_box,
+          datum: InlineDatum(Grant { ..fake_grant, exercised: 100 }),
+        },
+        payment,
+      ],
+    },
   )
 }

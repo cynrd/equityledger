@@ -6,7 +6,7 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, OutputReference, Spend, Transaction}
 use contracts_library/authorization
-use equityledger/depart.{is_sealed}
+use equityledger/seal.{is_sealed}
 use equityledger/types.{Exercise, Grant, GrantAction, share_name}
 use equityledger/vesting.{vested}
 

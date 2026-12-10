@@ -1,16 +1,11 @@
-use aiken/cbor
 use aiken/collection/dict
 use aiken/collection/list
-use aiken/crypto
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, OutputReference, Transaction}
 use contracts_library/authorization
+use equityledger/seal.{seal_name}
 use equityledger/types.{Grant}
-
-pub fn seal_name(seed: OutputReference) -> ByteArray {
-  crypto.blake2b_256(cbor.serialise(seed))
-}
 
 pub fn validate_create(
   company: Credential,

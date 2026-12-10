@@ -8,7 +8,7 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Redeemer, Spend,
   Transaction,
 }
-use equityledger/create.{seal_name}
+use equityledger/seal.{seal_name}
 use equityledger/types.{Exercise, Grant, share_name}
 
 pub const policy: PolicyId = "equity-script"
