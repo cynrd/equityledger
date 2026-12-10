@@ -4,8 +4,9 @@ use aiken/collection/list
 use aiken/crypto
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{OutputReference, Transaction}
+use cardano/transaction.{InlineDatum, OutputReference, Transaction}
 use contracts_library/authorization
+use equityledger/types.{Grant}
 
 pub fn seal_name(seed: OutputReference) -> ByteArray {
   crypto.blake2b_256(cbor.serialise(seed))
@@ -41,5 +42,24 @@ pub fn validate_create(
     name,
     1,
   )
-  seed_spent && by_company && minted_one_seal && only_ada_and_seal
+  expect InlineDatum(data) = box.datum
+  expect grant: Grant = data
+  seed_spent && by_company && minted_one_seal && only_ada_and_seal && starts_clean(
+    grant,
+  )
+}
+
+/// A new grant: nothing exercised, still employed, and a schedule made of
+/// whole steps.
+fn starts_clean(grant: Grant) -> Bool {
+  and {
+    grant.exercised == 0,
+    grant.left_at == None,
+    grant.total_options > 0,
+    grant.exercise_price >= 0,
+    grant.exercise_window > 0,
+    grant.vesting_period > 0,
+    grant.vesting_start < grant.vesting_end,
+    ( grant.vesting_end - grant.vesting_start ) % grant.vesting_period == 0,
+  }
 }
