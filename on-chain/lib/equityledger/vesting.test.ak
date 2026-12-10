@@ -1,9 +1,8 @@
+use aiken/fuzz
+use aiken/math
 use cardano/address.{VerificationKey}
 use equityledger/types.{Grant}
 use equityledger/vesting.{vested}
-use aiken/fuzz
-use aiken/math
-
 
 fn grant() -> Grant {
   Grant {
@@ -11,7 +10,8 @@ fn grant() -> Grant {
     total_options: 1200,
     exercise_price: 2_000_000,
     vesting_start: 0,
-    vesting_period: 100, // 100 ms to make arithmetic simple
+    vesting_period: 100,
+    // 100 ms to make arithmetic simple
     vesting_end: 1200,
     exercised: 0,
     left_at: None,
