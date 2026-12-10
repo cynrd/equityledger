@@ -1,15 +1,23 @@
+use aiken/interval
 use cardano/assets
 use cardano/transaction.{Input, Output, OutputReference, Transaction}
 use equity
-use equityledger/fixtures.{company, departed, exercise_tx, grant_ref, policy}
-use equityledger/types.{Exercise, MintShares}
+use equityledger/fixtures.{
+  company, departed, exercise_tx, grant, grant_ref, policy,
+}
+use equityledger/types.{Exercise, Grant, MintShares}
 
 /// A real exercise runs both handlers: spend (the grant box) and mint (shares).
-fn exercise(quantity: Int, tx) -> Bool {
+fn exercise(quantity: Int, tx: Transaction) -> Bool {
+  exercise_grant(departed(), quantity, tx)
+}
+
+/// The same, for a grant box holding `grant` as its datum.
+fn exercise_grant(grant: Grant, quantity: Int, tx: Transaction) -> Bool {
   and {
     equity.equity.spend(
       company(),
-      Some(departed()),
+      Some(grant),
       Exercise { quantity },
       grant_ref,
       tx,
@@ -57,4 +65,38 @@ test cannot_exercise_two_grants_at_once() fail {
     },
   }
   exercise(100, Transaction { ..tx, inputs: [input, second] })
+}
+
+// --- E3: when? (Ana left at 250; her window closes at 250 + 500 = 750) ---
+
+// model B: no exercising while still employed
+test cannot_exercise_while_employed() fail {
+  exercise_grant(grant(), 100, exercise_tx(100))
+}
+
+// an agreed future leaving date (450) has not arrived yet at 300-400
+test cannot_exercise_before_the_leaving_date() fail {
+  exercise_grant(
+    Grant { ..departed(), left_at: Some(450) },
+    100,
+    exercise_tx(100),
+  )
+}
+
+// after the window, the options can no longer be exercised
+test cannot_exercise_after_the_window() fail {
+  let tx = exercise_tx(100)
+  exercise(
+    100,
+    Transaction { ..tx, validity_range: interval.between(800, 900) },
+  )
+}
+
+// a time range that reaches past the window's end (750) is not good enough
+test cannot_exercise_with_a_range_past_the_window() fail {
+  let tx = exercise_tx(100)
+  exercise(
+    100,
+    Transaction { ..tx, validity_range: interval.between(700, 800) },
+  )
 }

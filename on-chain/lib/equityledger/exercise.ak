@@ -1,4 +1,5 @@
 use aiken/collection/list
+use aiken/interval
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
@@ -22,6 +23,10 @@ pub fn validate_exercise(
     self.extra_signatories,
     self.withdrawals,
   )
+  // model B: only after leaving, and only until the window closes
+  expect Some(left_at) = grant.left_at
+  let window_closes = left_at + grant.exercise_window
+
   let grant_boxes_spent = list.filter(
     self.inputs,
     fn(input) { input.output.address.payment_credential == Script(own_hash) },
@@ -31,6 +36,8 @@ pub fn validate_exercise(
     by_employee,
     is_sealed(own_input.output, own_hash),
     list.length(grant_boxes_spent) == 1,
+    interval.is_entirely_after(self.validity_range, left_at),
+    interval.is_entirely_before(self.validity_range, window_closes),
   }
 }
 
