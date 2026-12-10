@@ -1,6 +1,9 @@
-use cardano/address.{Credential}
+use aiken/collection/list
+use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
+use contracts_library/authorization
+use equityledger/depart.{is_sealed}
 use equityledger/types.{Grant}
 
 /// Spend side of an exercise: the grant box being spent.
@@ -11,7 +14,24 @@ pub fn validate_exercise(
   own_ref: OutputReference,
   self: Transaction,
 ) -> Bool {
-  True
+  expect Some(own_input) = transaction.find_input(self.inputs, own_ref)
+  expect Script(own_hash) = own_input.output.address.payment_credential
+
+  let by_employee = authorization.is_authorized(
+    grant.employee,
+    self.extra_signatories,
+    self.withdrawals,
+  )
+  let grant_boxes_spent = list.filter(
+    self.inputs,
+    fn(input) { input.output.address.payment_credential == Script(own_hash) },
+  )
+
+  and {
+    by_employee,
+    is_sealed(own_input.output, own_hash),
+    list.length(grant_boxes_spent) == 1,
+  }
 }
 
 /// Mint side of an exercise: the SHARE tokens being created.
