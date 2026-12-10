@@ -44,9 +44,13 @@ pub fn validate_create(
   )
   expect InlineDatum(data) = box.datum
   expect grant: Grant = data
-  seed_spent && by_company && minted_one_seal && only_ada_and_seal && starts_clean(
-    grant,
-  )
+  and {
+    seed_spent,
+    by_company,
+    minted_one_seal,
+    only_ada_and_seal,
+    starts_clean(grant),
+  }
 }
 
 /// A new grant: nothing exercised, still employed, and a schedule made of
