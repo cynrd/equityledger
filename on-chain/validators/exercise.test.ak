@@ -1,14 +1,16 @@
+use aiken/collection/list
 use aiken/interval
 use cardano/address
 use cardano/assets
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  InlineDatum, Input, NoDatum, Output, OutputReference, Spend, Transaction,
 }
 use equity
+use equityledger/create.{seal_name}
 use equityledger/fixtures.{
-  company, departed, exercise_tx, grant, grant_box, grant_ref, policy,
+  acme_seed, company, departed, exercise_tx, grant, grant_box, grant_ref, policy,
 }
-use equityledger/types.{Exercise, Grant, MintShares}
+use equityledger/types.{Depart, Exercise, Grant, MintShares, share_name}
 
 /// A real exercise runs both handlers: spend (the grant box) and mint (shares).
 fn exercise(quantity: Int, tx: Transaction) -> Bool {
@@ -204,4 +206,68 @@ test grant_box_keeps_its_value() fail {
     value: assets.add(box.value, "", "", -1_000_000),
   }
   exercise(100, Transaction { ..tx, outputs: [poorer, payment] })
+}
+
+// --- E6: where do the shares come from? ---
+
+// a real exercise also sends Ana her shares and her change
+test ana_receives_her_shares_and_change() {
+  let tx = exercise_tx(100)
+  let to_ana = Output {
+    address: address.from_verification_key("ana"),
+    value: assets.add(assets.from_lovelace(50_000_000), policy, share_name, 100),
+    datum: NoDatum,
+    reference_script: None,
+  }
+  exercise(100, Transaction { ..tx, outputs: tx.outputs |> list.push(to_ana) })
+}
+
+test cannot_mint_more_shares_than_exercised() fail {
+  let tx = exercise_tx(100)
+  exercise(
+    100,
+    Transaction { ..tx, mint: assets.from_asset(policy, share_name, 150) },
+  )
+}
+
+// Ana paid for 100; she must receive 100
+test must_mint_all_exercised_shares() fail {
+  let tx = exercise_tx(100)
+  exercise(
+    100,
+    Transaction { ..tx, mint: assets.from_asset(policy, share_name, 50) },
+  )
+}
+
+test cannot_mint_a_seal_with_the_shares() fail {
+  let tx = exercise_tx(100)
+  exercise(
+    100,
+    Transaction {
+      ..tx,
+      mint: assets.add(tx.mint, policy, seal_name(acme_seed), 1),
+    },
+  )
+}
+
+// other-redeemer attack: a departure transaction that also mints shares
+test cannot_mint_shares_in_a_departure() fail {
+  let tx = exercise_tx(100)
+  let depart: Data = Depart { left_at: 350 }
+  equity.equity.mint(
+    company(),
+    MintShares,
+    policy,
+    Transaction { ..tx, redeemers: [Pair(Spend(grant_ref), depart)] },
+  )
+}
+
+test cannot_mint_shares_without_a_grant_box() fail {
+  let tx = exercise_tx(100)
+  equity.equity.mint(
+    company(),
+    MintShares,
+    policy,
+    Transaction { ..tx, inputs: [], redeemers: [] },
+  )
 }

@@ -5,10 +5,11 @@ use aiken/interval
 use cardano/address.{Credential, VerificationKey}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  InlineDatum, Input, NoDatum, Output, OutputReference, Redeemer, Spend,
+  Transaction,
 }
 use equityledger/create.{seal_name}
-use equityledger/types.{Grant, share_name}
+use equityledger/types.{Exercise, Grant, share_name}
 
 pub const policy: PolicyId = "equity-script"
 
@@ -123,5 +124,11 @@ pub fn exercise_tx(quantity: Int) -> Transaction {
     mint: assets.from_asset(policy, share_name, quantity),
     extra_signatories: ["ana"],
     validity_range: interval.between(300, 400),
+    redeemers: [Pair(Spend(grant_ref), exercise_redeemer(quantity))],
   }
+}
+
+fn exercise_redeemer(quantity: Int) -> Redeemer {
+  let redeemer: Data = Exercise { quantity }
+  redeemer
 }

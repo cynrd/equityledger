@@ -1,11 +1,13 @@
+use aiken/collection/dict
 use aiken/collection/list
+use aiken/collection/pairs
 use aiken/interval
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{InlineDatum, OutputReference, Transaction}
+use cardano/transaction.{InlineDatum, OutputReference, Spend, Transaction}
 use contracts_library/authorization
 use equityledger/depart.{is_sealed}
-use equityledger/types.{Grant}
+use equityledger/types.{Exercise, Grant, GrantAction, share_name}
 use equityledger/vesting.{vested}
 
 /// Spend side of an exercise: the grant box being spent.
@@ -66,10 +68,32 @@ pub fn validate_exercise(
     new_grant == Grant { ..grant, exercised: total_exercised },
     company_paid,
     new_box.value == own_input.output.value,
+    mints_exactly(self, own_hash, quantity),
   }
 }
 
-/// Mint side of an exercise: the SHARE tokens being created.
+/// Mint side of an exercise: SHARE tokens may only appear when the one grant
+/// box being spent is spent with `Exercise`, for the same quantity. Without
+/// this, a Depart transaction could also mint shares (other-redeemer attack).
 pub fn validate_mint_shares(policy_id: PolicyId, self: Transaction) -> Bool {
-  True
+  expect [grant_input] = list.filter(
+    self.inputs,
+    fn(input) { input.output.address.payment_credential == Script(policy_id) },
+  )
+  expect Some(redeemer) = pairs.get_first(
+    self.redeemers,
+    Spend(grant_input.output_reference),
+  )
+  expect action: GrantAction = redeemer
+  expect Exercise { quantity } = action
+  mints_exactly(self, policy_id, quantity)
+}
+
+/// Our policy mints `quantity` SHARE and nothing else in this transaction.
+fn mints_exactly(self: Transaction, policy_id: PolicyId, quantity: Int) -> Bool {
+  assets.tokens(self.mint, policy_id) == dict.insert(
+    dict.empty,
+    share_name,
+    quantity,
+  )
 }
