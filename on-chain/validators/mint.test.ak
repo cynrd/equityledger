@@ -1,5 +1,7 @@
+use cardano/assets
 use cardano/transaction.{OutputReference, Transaction}
 use equity
+use equityledger/create.{seal_name}
 use equityledger/fixtures.{acme_seed, company, create_tx, grant, policy}
 use equityledger/types.{CreateGrant}
 
@@ -32,5 +34,25 @@ test seed_must_be_spent() fail {
     },
     policy,
     tx,
+  )
+}
+
+// minting anything besides the one seal (e.g. unpaid shares) must fail
+test cannot_mint_extra_shares_at_creation() fail {
+  let tx = create_tx("acme", grant())
+  let name = seal_name(acme_seed)
+  equity.equity.mint(
+    company(),
+    CreateGrant { seed: acme_seed },
+    policy,
+    Transaction {
+      ..tx,
+      mint: assets.add(
+        assets.from_asset(policy, name, 1),
+        policy,
+        "SHARE",
+        1000,
+      ),
+    },
   )
 }

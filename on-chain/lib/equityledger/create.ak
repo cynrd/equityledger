@@ -1,6 +1,7 @@
 use aiken/cbor
+use aiken/collection/dict
 use aiken/collection/list
-use aiken/crypto.{VerificationKeyHash}
+use aiken/crypto
 use cardano/address.{Credential}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
@@ -25,5 +26,11 @@ pub fn validate_create(
     self.extra_signatories,
     self.withdrawals,
   )
-  seed_spent && by_company
+  let name = seal_name(seed)
+  let minted_one_seal = assets.tokens(self.mint, policy_id) == dict.insert(
+    dict.empty,
+    name,
+    1,
+  )
+  seed_spent && by_company && minted_one_seal
 }
