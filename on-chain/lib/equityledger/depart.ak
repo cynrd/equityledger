@@ -2,18 +2,20 @@ use aiken/collection/list
 use aiken/interval.{Finite}
 use cardano/address.{Credential, Script}
 use cardano/transaction.{
-  InlineDatum, Output, OutputReference, Transaction, ValidityRange,
+  InlineDatum, OutputReference, Transaction, ValidityRange,
 }
 use contracts_library/authorization
 use equityledger/seal.{is_sealed}
-use equityledger/types.{Grant}
+use equityledger/types.{Employment, EmploymentDatum, EquityDatum}
 
 /// How wide the validity range may be when one party records "now": 1 day.
 const one_day: Int = 86_400_000
 
+/// Record the departure in the employment record. All the employee's grants
+/// read this record, so the date is the same for all of them.
 pub fn validate_depart(
   company: Credential,
-  grant: Grant,
+  record: Employment,
   left_at: Int,
   own_ref: OutputReference,
   self: Transaction,
@@ -26,7 +28,7 @@ pub fn validate_depart(
     fn(output) { output.address == own_address },
   )
   expect InlineDatum(data) = new_box.datum
-  expect new_grant: Grant = data
+  expect new_datum: EquityDatum = data
 
   let by_company = authorization.is_authorized(
     company,
@@ -34,7 +36,7 @@ pub fn validate_depart(
     self.withdrawals,
   )
   let by_employee = authorization.is_authorized(
-    grant.employee,
+    record.employee,
     self.extra_signatories,
     self.withdrawals,
   )
@@ -47,10 +49,12 @@ pub fn validate_depart(
   and {
     by_company || by_employee,
     date_ok,
-    grant.left_at == None,
+    record.left_at == None,
     is_sealed(own_input.output, own_hash),
     new_box.value == own_input.output.value,
-    new_grant == Grant { ..grant, left_at: Some(left_at) },
+    new_datum == EmploymentDatum(
+      Employment { ..record, left_at: Some(left_at) },
+    ),
   }
 }
 

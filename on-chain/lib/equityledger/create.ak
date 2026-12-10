@@ -4,15 +4,53 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, OutputReference, Transaction}
 use contracts_library/authorization
+use equityledger/employment.{find_record}
 use equityledger/seal.{seal_name}
-use equityledger/types.{Grant}
+use equityledger/types.{EmploymentDatum, EquityDatum, Grant, GrantDatum}
 
-pub fn validate_create(
+/// A new employment record: the employee is still employed.
+pub fn validate_create_employment(
   company: Credential,
   seed: OutputReference,
   policy_id: PolicyId,
   self: Transaction,
 ) -> Bool {
+  let (sealed_ok, datum) = new_sealed_box(company, seed, policy_id, self)
+  expect EmploymentDatum(employment) = datum
+  and {
+    sealed_ok,
+    employment.left_at == None,
+  }
+}
+
+/// A new grant, linked to the employment record of the same employee, who
+/// still works at the company.
+pub fn validate_create_grant(
+  company: Credential,
+  seed: OutputReference,
+  policy_id: PolicyId,
+  self: Transaction,
+) -> Bool {
+  let (sealed_ok, datum) = new_sealed_box(company, seed, policy_id, self)
+  expect GrantDatum(grant) = datum
+  let record = find_record(self, policy_id, grant.employment)
+  and {
+    sealed_ok,
+    starts_clean(grant),
+    record.employee == grant.employee,
+    record.left_at == None,
+  }
+}
+
+/// The company spends `seed`, mints exactly one seal named after it, and puts
+/// it in the one new box at our address, together with ADA only.
+/// Returns whether all that holds, and the new box's datum.
+fn new_sealed_box(
+  company: Credential,
+  seed: OutputReference,
+  policy_id: PolicyId,
+  self: Transaction,
+) -> (Bool, EquityDatum) {
   let seed_spent = list.any(
     self.inputs,
     fn(input) { input.output_reference == seed },
@@ -38,22 +76,19 @@ pub fn validate_create(
     1,
   )
   expect InlineDatum(data) = box.datum
-  expect grant: Grant = data
-  and {
-    seed_spent,
-    by_company,
-    minted_one_seal,
-    only_ada_and_seal,
-    starts_clean(grant),
-  }
+  expect datum: EquityDatum = data
+  (and {
+      seed_spent,
+      by_company,
+      minted_one_seal,
+      only_ada_and_seal,
+    }, datum)
 }
 
-/// A new grant: nothing exercised, still employed, and a schedule made of
-/// whole steps.
+/// A new grant: nothing exercised, and a schedule made of whole steps.
 fn starts_clean(grant: Grant) -> Bool {
   and {
     grant.exercised == 0,
-    grant.left_at == None,
     grant.total_options > 0,
     grant.exercise_price >= 0,
     grant.exercise_window > 0,

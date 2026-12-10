@@ -2,8 +2,10 @@ use aiken/math
 use contracts_library/vesting/linear
 use equityledger/types.{Grant}
 
-pub fn vested(grant: Grant, now: Int) -> Int {
-  let until = when grant.left_at is {
+/// Options vested at `now`, in whole steps. Vesting stops at `left_at`, the
+/// departure date from the employee's employment record.
+pub fn vested(grant: Grant, left_at: Option<Int>, now: Int) -> Int {
+  let until = when left_at is {
     None -> now
     Some(left_at) -> math.min(now, left_at)
   }
