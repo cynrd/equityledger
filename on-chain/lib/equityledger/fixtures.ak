@@ -8,7 +8,7 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
 }
 use equityledger/create.{seal_name}
-use equityledger/types.{Grant}
+use equityledger/types.{Grant, share_name}
 
 pub const policy: PolicyId = "equity-script"
 
@@ -94,5 +94,34 @@ pub fn depart_tx(
     outputs: [grant_box(new)],
     extra_signatories: signers,
     validity_range: interval.between(from, to),
+  }
+}
+
+/// Ana's grant after she left at 250: 200 options vested, none exercised.
+pub fn departed() -> Grant {
+  Grant { ..grant(), left_at: Some(250) }
+}
+
+/// Ana exercises `quantity` options between 300 and 400 (inside her window,
+/// which ends at 250 + 500 = 750). She pays Acme quantity x 2 ADA, tagged with
+/// the grant box it pays for, and receives `quantity` SHARE.
+pub fn exercise_tx(quantity: Int) -> Transaction {
+  Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      Input { output_reference: grant_ref, output: grant_box(departed()) },
+    ],
+    outputs: [
+      grant_box(Grant { ..departed(), exercised: quantity }),
+      Output {
+        address: address.from_verification_key("acme"),
+        value: assets.from_lovelace(quantity * 2_000_000),
+        datum: InlineDatum(grant_ref),
+        reference_script: None,
+      },
+    ],
+    mint: assets.from_asset(policy, share_name, quantity),
+    extra_signatories: ["ana"],
+    validity_range: interval.between(300, 400),
   }
 }

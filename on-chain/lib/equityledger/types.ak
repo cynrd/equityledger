@@ -17,10 +17,16 @@ pub type Grant {
 
 pub type MintAction {
   CreateGrant { seed: OutputReference }
+  MintShares
 }
 
 pub type GrantAction {
   /// Record the departure. Both company and employee signing: any agreed date.
   /// Only one of them: the date must be "now" (the transaction's time).
   Depart { left_at: Int }
+  /// Buy `quantity` vested options: pay the company, receive SHARE tokens.
+  Exercise { quantity: Int }
 }
+
+/// Token name of the shares minted on exercise.
+pub const share_name: ByteArray = "SHARE"
