@@ -5,7 +5,7 @@ import { MeshWallet, TxBuilder, YaciProvider, resolvePaymentKeyHash } from "@mes
 import { describe, expect, it } from "vitest";
 
 import { resolveNetwork, waitForTx } from "./node.js";
-import { addressFor, createEmployment, createGrant, policyIdFor } from "./equity/index.js";
+import { addressFor, createEmployment, createGrant, policyIdFor, recordDeparture } from "./equity/index.js";
 
 // Runs only when a devnet is up (INDEXER_URL is set in ../.env by `just dev`).
 for (const path of ["../.env", ".env.local", ".env"]) {
@@ -13,6 +13,15 @@ for (const path of ["../.env", ".env.local", ".env"]) {
 }
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
+
+/** Wait until `address` holds at least `count` boxes (faucet top-ups take a block). */
+async function waitForFunds(provider: YaciProvider, address: string, count: number) {
+  for (let i = 0; i < 60; i++) {
+    if ((await provider.fetchAddressUTxOs(address)).length >= count) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`no funds arrived at ${address}`);
+}
 
 /** A new wallet with random words. */
 async function newWallet(provider: YaciProvider) {
@@ -30,7 +39,7 @@ async function newWallet(provider: YaciProvider) {
 }
 
 (indexerUrl ? describe : describe.skip)("EquityLedger on a Yaci devnet", () => {
-  it("Acme creates Ana's employment record and a grant", async () => {
+  it("Ana's lifecycle: record, grant, departure", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
     // Acme: a wallet funded by the devnet faucet (amounts in ADA)
@@ -94,5 +103,20 @@ async function newWallet(provider: YaciProvider) {
     // now two boxes: the record (unchanged) and the grant
     const after = await provider.fetchAddressUTxOs(addressFor(acme.keyHash, 0));
     expect(after).toHaveLength(2);
+
+    // Ana resigns: she records her departure herself, "now"
+    await provider.addressTopup(ana.address, "10"); // small box, for collateral
+    await provider.addressTopup(ana.address, "100");
+    await waitForFunds(provider, ana.address, 2);
+    const depart = await recordDeparture(
+      builder, ana.wallet, acme.keyHash, ana.keyHash, ana.keyHash, recordSeal, 0,
+    );
+    await depart.sign();
+    await depart.submit();
+    await waitForTx(provider, depart.txHash);
+
+    // still two boxes: the record (now with a departure date) and the grant
+    const afterDeparture = await provider.fetchAddressUTxOs(addressFor(acme.keyHash, 0));
+    expect(afterDeparture).toHaveLength(2);
   }, 300_000);
 });

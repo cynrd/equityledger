@@ -58,3 +58,12 @@ export function createEmploymentRedeemer(seedTxHash: string, seedIndex: number) 
 export function createGrantRedeemer(seedTxHash: string, seedIndex: number) {
   return mConStr1([mConStr0([seedTxHash, seedIndex])]);
 }
+/** The datum of a record after the departure: same employee, left_at = Some(leftAt). */
+export function departedEmploymentDatum(employeeKeyHash: string, leftAt: bigint) {
+  return mConStr0([mConStr0([mConStr0([employeeKeyHash]), mConStr0([leftAt])])]);
+}
+
+/** Spend redeemer: "record the departure at leftAt" (Depart = variant 0 of SpendAction). */
+export function departRedeemer(leftAt: bigint) {
+  return mConStr0([leftAt]);
+}

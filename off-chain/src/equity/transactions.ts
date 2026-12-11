@@ -7,6 +7,7 @@ import {
   output,
   referenceInput,
   spend,
+  validity,
   type BuiltTx,
   type TxBuilder,
   type TxWallet,
@@ -16,6 +17,8 @@ import {
 import {
   createEmploymentRedeemer,
   createGrantRedeemer,
+  departedEmploymentDatum,
+  departRedeemer,
   newEmploymentDatum,
   newGrantDatum,
   sealName,
@@ -101,5 +104,41 @@ export async function createGrant(
       guard.pubKey({ keyHash: companyKeyHash }),
     ],
     { payer: companyWallet },
+  );
+}
+/** Build the transaction where one side (here: the signer `signerKeyHash`) records the
+ *  departure "now". The record is spent and recreated with `left_at` filled in. */
+export async function recordDeparture(
+  builder: TxBuilder,
+  wallet: TxWallet,
+  companyKeyHash: string,
+  signerKeyHash: string,
+  employeeKeyHash: string,
+  recordSeal: string,
+  networkId: 0 | 1,
+): Promise<BuiltTx> {
+  const record = await findSealed(builder, companyKeyHash, networkId, recordSeal);
+  if (record === undefined) throw new Error("The employee's record was not found");
+
+  // "now" must lie inside the validity range, and the range must be at most one day wide
+  const now = Date.now();
+  const leftAt = BigInt(now);
+
+  return builder.build(
+    [
+      spend.plutus({
+        utxo: record,
+        script: { code: equityFor(companyKeyHash), version: "V3" },
+        redeemer: { data: departRedeemer(leftAt) },
+      }),
+      output({
+        address: record.output.address,
+        value: record.output.amount,
+        datum: { type: "inline", data: departedEmploymentDatum(employeeKeyHash, leftAt) },
+      }),
+      validity({ from: now - 60_000, until: now + 10 * 60_000 }),
+      guard.pubKey({ keyHash: signerKeyHash }),
+    ],
+    { payer: wallet },
   );
 }
