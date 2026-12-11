@@ -3,6 +3,7 @@
 
 import {
   guard,
+  mConStr0,
   mint,
   output,
   referenceInput,
@@ -23,6 +24,12 @@ import {
   newGrantDatum,
   sealName,
   type GrantTerms,
+  decodeGrant,
+  decodeLeftAt,
+  exerciseRedeemer,
+  grantDatum,
+  mintSharesRedeemer,
+  SHARE_NAME,
 } from "./data.js";
 import { addressFor, equityFor, policyIdFor } from "./script.js";
 
@@ -45,12 +52,17 @@ export async function createEmployment(
       spend.pubKey({ utxo: seed }),
       mint.plutus({
         script: { code: equityFor(companyKeyHash), version: "V3" },
-        redeemer: { data: createEmploymentRedeemer(seed.txHash, seed.outputIndex) },
+        redeemer: {
+          data: createEmploymentRedeemer(seed.txHash, seed.outputIndex),
+        },
         assets: { [seal]: 1n },
       }),
       output({
         address: addressFor(companyKeyHash, networkId),
-        value: { lovelace: 2_000_000n, [policyIdFor(companyKeyHash) + seal]: 1n },
+        value: {
+          lovelace: 2_000_000n,
+          [policyIdFor(companyKeyHash) + seal]: 1n,
+        },
         datum: { type: "inline", data: newEmploymentDatum(employeeKeyHash) },
       }),
       guard.pubKey({ keyHash: companyKeyHash }),
@@ -67,7 +79,10 @@ export async function findSealed(
   seal: string,
 ): Promise<UTxO | undefined> {
   const unit = policyIdFor(companyKeyHash) + seal;
-  const boxes = await builder.provider!.fetchAddressUTxOs(addressFor(companyKeyHash, networkId), unit);
+  const boxes = await builder.provider!.fetchAddressUTxOs(
+    addressFor(companyKeyHash, networkId),
+    unit,
+  );
   return boxes[0];
 }
 
@@ -79,8 +94,14 @@ export async function createGrant(
   terms: GrantTerms,
   networkId: 0 | 1,
 ): Promise<BuiltTx> {
-  const record = await findSealed(builder, companyKeyHash, networkId, terms.employmentSeal);
-  if (record === undefined) throw new Error("The employee's record was not found");
+  const record = await findSealed(
+    builder,
+    companyKeyHash,
+    networkId,
+    terms.employmentSeal,
+  );
+  if (record === undefined)
+    throw new Error("The employee's record was not found");
 
   const { utxos } = await builder.readPayer(companyWallet);
   const seed = utxos[0];
@@ -98,7 +119,10 @@ export async function createGrant(
       }),
       output({
         address: addressFor(companyKeyHash, networkId),
-        value: { lovelace: 2_000_000n, [policyIdFor(companyKeyHash) + seal]: 1n },
+        value: {
+          lovelace: 2_000_000n,
+          [policyIdFor(companyKeyHash) + seal]: 1n,
+        },
         datum: { type: "inline", data: newGrantDatum(terms) },
       }),
       guard.pubKey({ keyHash: companyKeyHash }),
@@ -116,9 +140,16 @@ export async function recordDeparture(
   employeeKeyHash: string,
   recordSeal: string,
   networkId: 0 | 1,
+  validForMs = 5 * 60_000,
 ): Promise<BuiltTx> {
-  const record = await findSealed(builder, companyKeyHash, networkId, recordSeal);
-  if (record === undefined) throw new Error("The employee's record was not found");
+  const record = await findSealed(
+    builder,
+    companyKeyHash,
+    networkId,
+    recordSeal,
+  );
+  if (record === undefined)
+    throw new Error("The employee's record was not found");
 
   // "now" must lie inside the validity range, and the range must be at most one day wide
   const now = Date.now();
@@ -134,11 +165,93 @@ export async function recordDeparture(
       output({
         address: record.output.address,
         value: record.output.amount,
-        datum: { type: "inline", data: departedEmploymentDatum(employeeKeyHash, leftAt) },
+        datum: {
+          type: "inline",
+          data: departedEmploymentDatum(employeeKeyHash, leftAt),
+        },
       }),
-      validity({ from: now - 60_000, until: now + 10 * 60_000 }),
+      validity({ from: now - 60_000, until: now + validForMs }),
       guard.pubKey({ keyHash: signerKeyHash }),
     ],
     { payer: wallet },
+  );
+}
+
+/** Build the transaction where the employee buys `quantity` vested options: pays the
+ *  company, receives SHARE tokens, and the grant counts them as exercised. */
+export async function exercise(
+  builder: TxBuilder,
+  employeeWallet: TxWallet,
+  companyKeyHash: string,
+  companyAddress: string,
+  grantSeal: string,
+  quantity: bigint,
+  networkId: 0 | 1,
+  validForMs = 5 * 60_000,
+): Promise<BuiltTx> {
+  const grantBox = await findSealed(
+    builder,
+    companyKeyHash,
+    networkId,
+    grantSeal,
+  );
+  if (grantBox?.output.plutusData === undefined)
+    throw new Error("The grant was not found");
+  const grant = decodeGrant(grantBox.output.plutusData);
+
+  const record = await findSealed(
+    builder,
+    companyKeyHash,
+    networkId,
+    grant.employmentSeal,
+  );
+  if (record?.output.plutusData === undefined)
+    throw new Error("The employee's record was not found");
+  const leftAt = decodeLeftAt(record.output.plutusData);
+  if (leftAt === undefined)
+    throw new Error("Options can be bought only after leaving");
+
+  // valid strictly after the departure, and before the window closes
+  const now = BigInt(Date.now());
+  const from = now - 60_000n > leftAt ? now - 60_000n : leftAt + 1n;
+  const windowCloses = leftAt + grant.exerciseWindow;
+  const latest = now + BigInt(validForMs);
+  const until = latest < windowCloses ? latest : windowCloses - 1n;
+
+  const script = { code: equityFor(companyKeyHash), version: "V3" as const };
+  return builder.build(
+    [
+      spend.plutus({
+        utxo: grantBox,
+        script,
+        redeemer: { data: exerciseRedeemer(quantity) },
+      }),
+      output({
+        address: grantBox.output.address,
+        value: grantBox.output.amount,
+        datum: {
+          type: "inline",
+          data: grantDatum({ ...grant, exercised: grant.exercised + quantity }),
+        },
+      }),
+      referenceInput({ utxo: record }),
+      mint.plutus({
+        script,
+        redeemer: { data: mintSharesRedeemer() },
+        assets: { [SHARE_NAME]: quantity },
+      }),
+      // the payment names the grant box it pays for (prevents double satisfaction)
+      output({
+        address: companyAddress,
+        value: { lovelace: quantity * grant.exercisePrice },
+        datum: {
+          type: "inline",
+          data: mConStr0([grantBox.input.txHash, grantBox.input.outputIndex]),
+        },
+      }),
+      validity({ from, until }),
+      guard.pubKey({ keyHash: grant.employeeKeyHash }),
+    ],
+    { payer: employeeWallet },
   );
 }

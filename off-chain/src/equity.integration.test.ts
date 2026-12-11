@@ -1,21 +1,40 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { MeshWallet, TxBuilder, YaciProvider, resolvePaymentKeyHash } from "@meshsdk/core";
+import {
+  MeshWallet,
+  TxBuilder,
+  YaciProvider,
+  resolvePaymentKeyHash,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { resolveNetwork, waitForTx } from "./node.js";
-import { addressFor, createEmployment, createGrant, policyIdFor, recordDeparture } from "./equity/index.js";
+import {
+  addressFor,
+  createEmployment,
+  createGrant,
+  exercise,
+  policyIdFor,
+  recordDeparture,
+  SHARE_NAME,
+} from "./equity/index.js";
 
 // Runs only when a devnet is up (INDEXER_URL is set in ../.env by `just dev`).
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
 }
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
-const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
+const adminUrl = (
+  process.env.YACI_ADMIN_URL ?? "http://localhost:10000"
+).trim();
 
 /** Wait until `address` holds at least `count` boxes (faucet top-ups take a block). */
-async function waitForFunds(provider: YaciProvider, address: string, count: number) {
+async function waitForFunds(
+  provider: YaciProvider,
+  address: string,
+  count: number,
+) {
   for (let i = 0; i < 60; i++) {
     if ((await provider.fetchAddressUTxOs(address)).length >= count) return;
     await new Promise((r) => setTimeout(r, 1000));
@@ -38,8 +57,12 @@ async function newWallet(provider: YaciProvider) {
   return { wallet, words, address, keyHash: resolvePaymentKeyHash(address) };
 }
 
+// The devnet converts slots to time only a few minutes ahead, so its
+// transactions use a short validity window (preprod allows about a day).
+const oneMinute = 60_000;
+
 (indexerUrl ? describe : describe.skip)("EquityLedger on a Yaci devnet", () => {
-  it("Ana's lifecycle: record, grant, departure", async () => {
+  it("Ana's lifecycle: record, grant, departure, exercise", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
     // Acme: a wallet funded by the devnet faucet (amounts in ADA)
@@ -61,7 +84,13 @@ async function newWallet(provider: YaciProvider) {
     const builder = new TxBuilder({ network, provider });
 
     // build, sign with Acme's wallet, submit, wait for a block
-    const built = await createEmployment(builder, acme.wallet, acme.keyHash, ana.keyHash, 0);
+    const built = await createEmployment(
+      builder,
+      acme.wallet,
+      acme.keyHash,
+      ana.keyHash,
+      0,
+    );
     await built.sign();
     await built.submit();
     await waitForTx(provider, built.txHash);
@@ -70,15 +99,17 @@ async function newWallet(provider: YaciProvider) {
     const policyId = policyIdFor(acme.keyHash);
     const boxes = await provider.fetchAddressUTxOs(addressFor(acme.keyHash, 0));
     expect(boxes).toHaveLength(1);
-    const seal = boxes[0]!.output.amount.find((a) => a.unit.startsWith(policyId));
+    const seal = boxes[0]!.output.amount.find((a) =>
+      a.unit.startsWith(policyId),
+    );
     expect(seal?.quantity).toBe("1");
     expect(boxes[0]!.output.plutusData).toBeDefined();
 
-
-     const recordSeal = seal!.unit.slice(policyId.length);
+    const recordSeal = seal!.unit.slice(policyId.length);
 
     // Acme grants Ana 1,200 options at 2 ADA, 100 every 10 minutes
     const now = BigInt(Date.now());
+    const start = now - 25n * 60_000n; // 25 minutes ago: 2 steps vested by now
     const tenMinutes = 600_000n;
     const grant = await createGrant(
       builder,
@@ -89,9 +120,9 @@ async function newWallet(provider: YaciProvider) {
         employmentSeal: recordSeal,
         totalOptions: 1200n,
         exercisePrice: 2_000_000n,
-        vestingStart: now,
+        vestingStart: start,
         vestingPeriod: tenMinutes,
-        vestingEnd: now + 12n * tenMinutes,
+        vestingEnd: start + 12n * tenMinutes,
         exerciseWindow: 90n * 24n * 3_600_000n,
       },
       0,
@@ -109,14 +140,51 @@ async function newWallet(provider: YaciProvider) {
     await provider.addressTopup(ana.address, "100");
     await waitForFunds(provider, ana.address, 2);
     const depart = await recordDeparture(
-      builder, ana.wallet, acme.keyHash, ana.keyHash, ana.keyHash, recordSeal, 0,
+      builder,
+      ana.wallet,
+      acme.keyHash,
+      ana.keyHash,
+      ana.keyHash,
+      recordSeal,
+      0,
+      oneMinute,
     );
     await depart.sign();
     await depart.submit();
     await waitForTx(provider, depart.txHash);
 
     // still two boxes: the record (now with a departure date) and the grant
-    const afterDeparture = await provider.fetchAddressUTxOs(addressFor(acme.keyHash, 0));
+    const afterDeparture = await provider.fetchAddressUTxOs(
+      addressFor(acme.keyHash, 0),
+    );
     expect(afterDeparture).toHaveLength(2);
+
+    // Ana buys 100 of her 200 vested options: pays Acme 200 ADA, receives 100 SHARE
+    const grantSeal = afterDeparture
+      .flatMap((b) => b.output.amount)
+      .map((a) => a.unit.slice(policyId.length))
+      .find((s) => s !== "" && s !== recordSeal)!;
+    await provider.addressTopup(ana.address, "1000");
+    await waitForFunds(provider, ana.address, 3);
+    const buy = await exercise(
+      builder,
+      ana.wallet,
+      acme.keyHash,
+      acme.address,
+      grantSeal,
+      100n,
+      0,
+      oneMinute,
+    );
+    await buy.sign();
+    await buy.submit();
+    await waitForTx(provider, buy.txHash);
+
+    const anaBoxes = await provider.fetchAddressUTxOs(ana.address);
+    const shares = anaBoxes
+      .flatMap((b) => b.output.amount)
+      .filter((a) => a.unit === policyId + SHARE_NAME)
+      .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+    expect(shares).toBe(100n);
   }, 300_000);
 });

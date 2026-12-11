@@ -12,7 +12,10 @@ import { bundledBlueprint } from "../blueprint.generated.js";
 import { findValidator } from "../contract.js";
 
 /** Our validator's compiled code, with `company` still blank. */
-export const equityBlank = findValidator(bundledBlueprint!, "equity.equity.spend");
+export const equityBlank = findValidator(
+  bundledBlueprint!,
+  "equity.equity.spend",
+);
 
 /** The finished contract for one company: `company` filled in with its key hash. */
 export function equityFor(companyKeyHash: string): string {
@@ -28,5 +31,6 @@ export function policyIdFor(companyKeyHash: string): string {
  *  networkId: 0 = test networks (preprod, devnet), 1 = mainnet. */
 export function addressFor(companyKeyHash: string, networkId: 0 | 1): string {
   const code = equityFor(companyKeyHash);
-  return serializePlutusScript({ code, version: "V3" }, undefined, networkId).address;
+  return serializePlutusScript({ code, version: "V3" }, undefined, networkId)
+    .address;
 }
