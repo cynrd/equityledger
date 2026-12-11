@@ -5,7 +5,7 @@ import { MeshWallet, TxBuilder, YaciProvider, resolvePaymentKeyHash } from "@mes
 import { describe, expect, it } from "vitest";
 
 import { resolveNetwork, waitForTx } from "./node.js";
-import { addressFor, createEmployment, policyIdFor } from "./equity/index.js";
+import { addressFor, createEmployment, createGrant, policyIdFor } from "./equity/index.js";
 
 // Runs only when a devnet is up (INDEXER_URL is set in ../.env by `just dev`).
 for (const path of ["../.env", ".env.local", ".env"]) {
@@ -30,7 +30,7 @@ async function newWallet(provider: YaciProvider) {
 }
 
 (indexerUrl ? describe : describe.skip)("EquityLedger on a Yaci devnet", () => {
-  it("Acme creates Ana's employment record", async () => {
+  it("Acme creates Ana's employment record and a grant", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
     // Acme: a wallet funded by the devnet faucet (amounts in ADA)
@@ -64,5 +64,35 @@ async function newWallet(provider: YaciProvider) {
     const seal = boxes[0]!.output.amount.find((a) => a.unit.startsWith(policyId));
     expect(seal?.quantity).toBe("1");
     expect(boxes[0]!.output.plutusData).toBeDefined();
+
+
+     const recordSeal = seal!.unit.slice(policyId.length);
+
+    // Acme grants Ana 1,200 options at 2 ADA, 100 every 10 minutes
+    const now = BigInt(Date.now());
+    const tenMinutes = 600_000n;
+    const grant = await createGrant(
+      builder,
+      acme.wallet,
+      acme.keyHash,
+      {
+        employeeKeyHash: ana.keyHash,
+        employmentSeal: recordSeal,
+        totalOptions: 1200n,
+        exercisePrice: 2_000_000n,
+        vestingStart: now,
+        vestingPeriod: tenMinutes,
+        vestingEnd: now + 12n * tenMinutes,
+        exerciseWindow: 90n * 24n * 3_600_000n,
+      },
+      0,
+    );
+    await grant.sign();
+    await grant.submit();
+    await waitForTx(provider, grant.txHash);
+
+    // now two boxes: the record (unchanged) and the grant
+    const after = await provider.fetchAddressUTxOs(addressFor(acme.keyHash, 0));
+    expect(after).toHaveLength(2);
   }, 300_000);
 });

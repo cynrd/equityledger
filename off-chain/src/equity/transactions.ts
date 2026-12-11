@@ -5,13 +5,22 @@ import {
   guard,
   mint,
   output,
+  referenceInput,
   spend,
   type BuiltTx,
   type TxBuilder,
   type TxWallet,
+  type UTxO,
 } from "@meshsdk/core";
 
-import { createEmploymentRedeemer, newEmploymentDatum, sealName } from "./data.js";
+import {
+  createEmploymentRedeemer,
+  createGrantRedeemer,
+  newEmploymentDatum,
+  newGrantDatum,
+  sealName,
+  type GrantTerms,
+} from "./data.js";
 import { addressFor, equityFor, policyIdFor } from "./script.js";
 
 /** Build (not yet sign) the transaction where the company creates an employee's record. */
@@ -40,6 +49,54 @@ export async function createEmployment(
         address: addressFor(companyKeyHash, networkId),
         value: { lovelace: 2_000_000n, [policyIdFor(companyKeyHash) + seal]: 1n },
         datum: { type: "inline", data: newEmploymentDatum(employeeKeyHash) },
+      }),
+      guard.pubKey({ keyHash: companyKeyHash }),
+    ],
+    { payer: companyWallet },
+  );
+}
+
+/** The box at our address holding the seal `seal`, or undefined. */
+export async function findSealed(
+  builder: TxBuilder,
+  companyKeyHash: string,
+  networkId: 0 | 1,
+  seal: string,
+): Promise<UTxO | undefined> {
+  const unit = policyIdFor(companyKeyHash) + seal;
+  const boxes = await builder.provider!.fetchAddressUTxOs(addressFor(companyKeyHash, networkId), unit);
+  return boxes[0];
+}
+
+/** Build the transaction where the company grants options, reading the employee's record. */
+export async function createGrant(
+  builder: TxBuilder,
+  companyWallet: TxWallet,
+  companyKeyHash: string,
+  terms: GrantTerms,
+  networkId: 0 | 1,
+): Promise<BuiltTx> {
+  const record = await findSealed(builder, companyKeyHash, networkId, terms.employmentSeal);
+  if (record === undefined) throw new Error("The employee's record was not found");
+
+  const { utxos } = await builder.readPayer(companyWallet);
+  const seed = utxos[0];
+  if (seed === undefined) throw new Error("The company wallet has no boxes");
+  const seal = sealName(seed.txHash, seed.outputIndex);
+
+  return builder.build(
+    [
+      spend.pubKey({ utxo: seed }),
+      referenceInput({ utxo: record }),
+      mint.plutus({
+        script: { code: equityFor(companyKeyHash), version: "V3" },
+        redeemer: { data: createGrantRedeemer(seed.txHash, seed.outputIndex) },
+        assets: { [seal]: 1n },
+      }),
+      output({
+        address: addressFor(companyKeyHash, networkId),
+        value: { lovelace: 2_000_000n, [policyIdFor(companyKeyHash) + seal]: 1n },
+        datum: { type: "inline", data: newGrantDatum(terms) },
       }),
       guard.pubKey({ keyHash: companyKeyHash }),
     ],

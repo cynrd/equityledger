@@ -53,3 +53,8 @@ export function newGrantDatum(t: GrantTerms) {
 export function createEmploymentRedeemer(seedTxHash: string, seedIndex: number) {
   return mConStr0([mConStr0([seedTxHash, seedIndex])]);
 }
+
+/** Mint redeemer: "create a grant from this seed" (CreateGrant = variant 1). */
+export function createGrantRedeemer(seedTxHash: string, seedIndex: number) {
+  return mConStr1([mConStr0([seedTxHash, seedIndex])]);
+}
