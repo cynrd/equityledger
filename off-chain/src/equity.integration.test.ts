@@ -29,6 +29,19 @@ const adminUrl = (
   process.env.YACI_ADMIN_URL ?? "http://localhost:10000"
 ).trim();
 
+/** Ask the devnet faucet for `ada` ADA, retrying: it can refuse a request
+ *  while it is busy (e.g. another test asking at the same moment). */
+async function topup(provider: YaciProvider, address: string, ada: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await provider.addressTopup(address, ada);
+    } catch (error) {
+      if (attempt === 5) throw error;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
 /** Wait until `address` holds at least `count` boxes (faucet top-ups take a block). */
 async function waitForFunds(
   provider: YaciProvider,
@@ -67,8 +80,9 @@ const oneMinute = 60_000;
 
     // Acme: a wallet funded by the devnet faucet (amounts in ADA)
     const acme = await newWallet(provider);
-    await provider.addressTopup(acme.address, "10"); // small box, for collateral
-    await provider.addressTopup(acme.address, "1000");
+    await topup(provider, acme.address, "10"); // small box, for collateral
+    await topup(provider, acme.address, "1000");
+    await waitForFunds(provider, acme.address, 2);
     // Ana: only her key is needed here
     const ana = await newWallet(provider);
 
@@ -136,8 +150,8 @@ const oneMinute = 60_000;
     expect(after).toHaveLength(2);
 
     // Ana resigns: she records her departure herself, "now"
-    await provider.addressTopup(ana.address, "10"); // small box, for collateral
-    await provider.addressTopup(ana.address, "100");
+    await topup(provider, ana.address, "10"); // small box, for collateral
+    await topup(provider, ana.address, "100");
     await waitForFunds(provider, ana.address, 2);
     const depart = await recordDeparture(
       builder,
@@ -164,7 +178,7 @@ const oneMinute = 60_000;
       .flatMap((b) => b.output.amount)
       .map((a) => a.unit.slice(policyId.length))
       .find((s) => s !== "" && s !== recordSeal)!;
-    await provider.addressTopup(ana.address, "1000");
+    await topup(provider, ana.address, "1000");
     await waitForFunds(provider, ana.address, 3);
     const buy = await exercise(
       builder,
