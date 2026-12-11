@@ -20,7 +20,8 @@ import {
   SHARE_NAME,
 } from "./equity/index.js";
 
-// Runs only when a devnet is up (INDEXER_URL is set in ../.env by `just dev`).
+// Runs only when a devnet is up and answers (INDEXER_URL is set in ../.env by
+// `just dev`, or by `just test` while it runs its own devnet).
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
 }
@@ -28,6 +29,29 @@ const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (
   process.env.YACI_ADMIN_URL ?? "http://localhost:10000"
 ).trim();
+
+// INDEXER_URL can outlive its devnet (Ctrl-C leaves it in ../.env), so check
+// that the devnet answers. If not: skip, unless this run requires a devnet.
+const requireDevnet =
+  (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
+async function devnetAnswers(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(new URL("blocks/latest", url), {
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+const devnetUp = indexerUrl !== "" && (await devnetAnswers(indexerUrl));
+if (indexerUrl !== "" && !devnetUp) {
+  if (requireDevnet)
+    throw new Error(`No devnet answers at ${indexerUrl}, but one is required`);
+  console.warn(
+    `INDEXER_URL is set (${indexerUrl}) but no devnet answers: skipping the devnet test.`,
+  );
+}
 
 /** Ask the devnet faucet for `ada` ADA, retrying: it can refuse a request
  *  while it is busy (e.g. another test asking at the same moment). */
@@ -74,7 +98,7 @@ async function newWallet(provider: YaciProvider) {
 // transactions use a short validity window (preprod allows about a day).
 const oneMinute = 60_000;
 
-(indexerUrl ? describe : describe.skip)("EquityLedger on a Yaci devnet", () => {
+(devnetUp ? describe : describe.skip)("EquityLedger on a Yaci devnet", () => {
   it("Ana's lifecycle: record, grant, departure, exercise", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
