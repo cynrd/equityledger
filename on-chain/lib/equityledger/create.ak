@@ -85,7 +85,7 @@ fn new_sealed_box(
     }, datum)
 }
 
-/// A new grant: nothing exercised, and a schedule made of whole steps.
+/// A new grant: nothing exercised, and a schedule made of whole, equal steps.
 fn starts_clean(grant: Grant) -> Bool {
   and {
     grant.exercised == 0,
@@ -95,5 +95,9 @@ fn starts_clean(grant: Grant) -> Bool {
     grant.vesting_period > 0,
     grant.vesting_start < grant.vesting_end,
     ( grant.vesting_end - grant.vesting_start ) % grant.vesting_period == 0,
+    // every step vests the same number of options
+    grant.total_options % (
+      ( grant.vesting_end - grant.vesting_start ) / grant.vesting_period
+    ) == 0,
   }
 }

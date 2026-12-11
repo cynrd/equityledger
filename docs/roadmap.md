@@ -13,6 +13,13 @@ Decisions taken during the hackathon about what the current version does not do 
 
 ## Grants and investors
 
+- **Your stake and what it would be worth (next, increment 2).** The company publishes the fully diluted
+  share count (all shares plus all options, granted or reserved) in a box it signs, using the
+  ContractsLibrary Settings module. The app shows each person their percentage today, and an exit
+  calculator: price per share = sale price / fully diluted shares; gain = (price per share - exercise
+  price) x vested options + price per share x shares owned. Shown as an upper bound: it ignores
+  liquidation preferences, and needs an ADA to USD rate.
+
 - **Option pool cap:** a shared box with the pool size and the options granted so far, so the company cannot
   grant more options than investors agreed to.
 - **Company identity in the ContractsLibrary Settings box** instead of a validator parameter, so the

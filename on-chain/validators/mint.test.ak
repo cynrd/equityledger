@@ -119,6 +119,16 @@ test cannot_create_with_partial_steps() fail {
   create_grant(create_tx("acme", Grant { ..grant(), vesting_end: 1250 }))
 }
 
+// 1,000 options over 12 steps would vest 83 or 84 per step: refused
+test cannot_create_with_uneven_steps() fail {
+  create_grant(create_tx("acme", Grant { ..grant(), total_options: 1000 }))
+}
+
+// 1,008 options over 12 steps: 84 per step
+test acme_creates_grant_with_equal_steps() {
+  create_grant(create_tx("acme", Grant { ..grant(), total_options: 1008 }))
+}
+
 // vesting must end after it starts
 test cannot_create_ending_before_start() fail {
   create_grant(create_tx("acme", Grant { ..grant(), vesting_end: 0 }))
