@@ -1,11 +1,6 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Library entry point: EquityLedger's off-chain code (script, data formats,
+// transaction builders). Safe to import from a browser: no Node-only modules.
 //
-//   import { GiftCardContract, ProtocolSettings } from "equityledger-off-chain";
-//
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "equityledger-off-chain/node" subpath so they never reach a browser
-// bundle.
-export * from "./contract.js";
-export * from "./settings.js";
+// Node-only helpers (reading .env, wallets from a mnemonic, waiting for
+// transactions) live behind the "equityledger-off-chain/node" subpath.
+export * from "./equity/index.js";

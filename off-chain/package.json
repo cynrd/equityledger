@@ -1,7 +1,7 @@
 {
   "name": "equityledger-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for equityledger — importable as a library",
+  "description": "EquityLedger off-chain: transaction builders for the equity validator — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -28,13 +28,10 @@
     "build": "tsc",
     "pretypecheck": "npm run bundle-blueprint",
     "typecheck": "tsc --noEmit",
-    "prestart": "npm run bundle-blueprint",
-    "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
     "test": "vitest run --passWithNoTests --no-file-parallelism"
   },
   "dependencies": {
-    "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
     "dotenv": "^16.4.0"
   },

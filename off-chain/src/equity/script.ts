@@ -9,7 +9,30 @@ import {
 } from "@meshsdk/core";
 
 import { bundledBlueprint } from "../blueprint.generated.js";
-import { findValidator } from "../contract.js";
+
+/** The CIP-57 blueprint written by `aiken build` (only the fields we read). */
+export type Blueprint = {
+  validators: { title: string; compiledCode: string; [key: string]: unknown }[];
+  [key: string]: unknown;
+};
+
+/** The compiled code of the validator whose title ends with `suffix`. */
+export function findValidator(
+  blueprint: Blueprint | null,
+  suffix: string,
+): string {
+  if (blueprint === null) {
+    throw new Error(
+      "No blueprint bundled: build the on-chain component first (just build).",
+    );
+  }
+  const validator = blueprint.validators.find(
+    (v) => v.title === suffix || v.title.endsWith(`.${suffix}`),
+  );
+  if (!validator)
+    throw new Error(`Validator "${suffix}" not found in the blueprint`);
+  return validator.compiledCode;
+}
 
 /** Our validator's compiled code, with `company` still blank. */
 export const equityBlank = findValidator(
