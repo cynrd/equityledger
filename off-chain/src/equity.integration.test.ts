@@ -5,7 +5,7 @@ import { MeshWallet, TxBuilder, YaciProvider, resolvePaymentKeyHash } from "@mes
 import { describe, expect, it } from "vitest";
 
 import { resolveNetwork, waitForTx } from "./node.js";
-import { addressFor, createEmployment, policyIdFor } from "./equity.js";
+import { addressFor, createEmployment, policyIdFor } from "./equity/index.js";
 
 // Runs only when a devnet is up (INDEXER_URL is set in ../.env by `just dev`).
 for (const path of ["../.env", ".env.local", ".env"]) {
