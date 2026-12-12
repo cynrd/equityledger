@@ -66,10 +66,13 @@ function firstWindowClose(grants: GrantWithRecord[], leftAt: bigint, now: bigint
     .reduce<bigint | null>((min, c) => (min === null || c < min ? c : min), null);
 }
 
-/** "at 1 ADA each", or nothing when the grants have different prices. */
-function priceNote(grants: GrantWithRecord[]): string | undefined {
-  const prices = grants.map((g) => g.box.grant.exercise_price);
-  return prices.every((p) => p === prices[0]) ? `at ${formatAda(prices[0])} ADA each` : "prices differ: see each grant";
+/** "at 1 ADA each", or "at 1 to 2 ADA each" when the grants still to buy from differ. */
+function priceNote(grants: GrantWithRecord[], leftAt: bigint, now: bigint): string {
+  const open = grants.filter((g) => buyableNow(g.box.grant, leftAt, now) > 0n);
+  const prices = (open.length > 0 ? open : grants).map((g) => g.box.grant.exercise_price);
+  const min = prices.reduce((a, b) => (b < a ? b : a));
+  const max = prices.reduce((a, b) => (b > a ? b : a));
+  return min === max ? `at ${formatAda(min)} ADA each` : `at ${formatAda(min)} to ${formatAda(max)} ADA each`;
 }
 
 function SharesCard({ shares }: { shares: bigint | null }) {
@@ -81,17 +84,18 @@ function LeftTop({ grants, leftAt, now, shares }: { grants: GrantWithRecord[]; l
   const buyable = sum(grants.map((g) => buyableNow(g.box.grant, leftAt, now)));
   const close = firstWindowClose(grants, leftAt, now);
   const lastClose = grants.map((g) => windowCloses(g.box.grant, leftAt)).reduce((a, b) => (b > a ? b : a));
-  const sentence =
-    close !== null
-      ? `You left on ${formatDate(leftAt)}. You can buy until ${formatDeadline(close)} (${plural(daysUntil(now, close), "day")} left).`
-      : now >= lastClose
-        ? `You left on ${formatDate(leftAt)}. The time to buy ended on ${formatDateTime(lastClose)}.`
-        : `You left on ${formatDate(leftAt)}. You have bought everything that vested.`;
   return (
     <>
-      <p className="lead">{sentence}</p>
+      <p className="lead">You left {companyName()} on {formatDate(leftAt)}.</p>
       <div className="stats">
-        <StatCard label="You can still buy" value={plural(buyable, "option")} note={buyable > 0n ? priceNote(grants) : undefined} />
+        {close !== null ? (
+          <StatCard label="Time left to buy" value={plural(daysUntil(now, close), "day")} tone="warn" note={`until ${formatDeadline(close)}`} />
+        ) : now >= lastClose ? (
+          <StatCard label="Time left to buy" value="Closed" small note={`ended on ${formatDateTime(lastClose)}`} />
+        ) : (
+          <StatCard label="Time left to buy" value="Nothing left" small note="you have bought everything that vested" />
+        )}
+        <StatCard label="You can still buy" value={plural(buyable, "option")} note={buyable > 0n ? priceNote(grants, leftAt, now) : undefined} />
         <SharesCard shares={shares} />
       </div>
     </>
@@ -285,12 +289,13 @@ const HISTORY_RETRIES = 15;
  * the list is incomplete: ask again until they match.
  */
 function Purchases({ grant }: { grant: GrantWithRecord }) {
+  const [open, setOpen] = useState(false);
   const [list, setList] = useState<Purchase[] | null>(null);
   const boxRef = `${grant.box.ref.txHash}#${grant.box.ref.outputIndex}`;
   const bought = grant.box.grant.exercised;
 
   useEffect(() => {
-    if (bought === 0n) return;
+    if (bought === 0n || !open) return;
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = (left: number) =>
@@ -307,14 +312,16 @@ function Purchases({ grant }: { grant: GrantWithRecord }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [grant.box.seal, boxRef, bought]);
+  }, [grant.box.seal, boxRef, bought, open]);
 
   if (bought === 0n) return null;
   const listed = list?.reduce((a, x) => a + x.quantity, 0n) ?? 0n;
   return (
     <div className="purchases-block">
-      <h3>Your purchases from this grant</h3>
-      {list === null ? (
+      <button type="button" className="link-button no-indent" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide your purchases" : "Show your purchases"}
+      </button>
+      {!open ? null : list === null ? (
         <p className="muted">Loading...</p>
       ) : (
         <ul className="purchases">
@@ -329,7 +336,7 @@ function Purchases({ grant }: { grant: GrantWithRecord }) {
           ))}
         </ul>
       )}
-      {list !== null && listed < bought && <p className="muted">Updating: the latest purchase is still being indexed...</p>}
+      {open && list !== null && listed < bought && <p className="muted">Updating: the latest purchase is still being indexed...</p>}
     </div>
   );
 }
