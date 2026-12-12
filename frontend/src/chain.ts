@@ -1,0 +1,180 @@
+// The only module that talks to the chain. The UI calls these functions and
+// knows nothing about transactions; the off-chain builders plug in here.
+
+import { BlockfrostProvider, deserializeAddress, TxBuilder, type Cip30WalletApi } from "@meshsdk/core";
+import type { MeshCardanoBrowserWallet } from "@meshsdk/react";
+
+// The same transaction builders the off-chain tests and the seed script use.
+import * as equity from "../../off-chain/src/equity/index";
+
+import { companyAddress, companyKeyHash, demeterUrl, grantsAddress } from "./config";
+import { buildLedger, SHARE_NAME_HEX } from "./decode";
+import type { Credential, EmploymentBox, GrantWithRecord, Ledger } from "./types";
+
+/** The wallet connected through the Mesh button, and its name ("lace"). */
+export type Wallet = { mesh: MeshCardanoBrowserWallet; name: string; keyHash: string };
+
+/** A submitted transaction's hash. */
+export type TxHash = string;
+
+/**
+ * What the "New grant" form collects. `employment` is the employee's existing
+ * record, or null when they have none yet: then the transaction must create
+ * the record first (design.md: the app always reuses an existing record).
+ */
+export type CreateGrantInput = {
+  employee: Credential;
+  employment: EmploymentBox | null;
+  total_options: bigint;
+  /** Lovelace per option. */
+  exercise_price: bigint;
+  vesting_start: bigint;
+  vesting_period: bigint;
+  /** vesting_start + number of steps * vesting_period. */
+  vesting_end: bigint;
+  exercise_window: bigint;
+};
+
+/**
+ * "Record a departure": the employee's record. Only one-sided departures, so
+ * the date is "now": the transaction sets `left_at` inside its own validity
+ * range (at most one day wide, see depart.ak).
+ */
+export type RecordDepartureInput = { employment: EmploymentBox };
+
+/** "Buy options": the grant (with its record, read as a reference input) and how many. */
+export type ExerciseInput = { grant: GrantWithRecord; quantity: bigint };
+
+let provider: BlockfrostProvider | undefined;
+const getProvider = () => (provider ??= new BlockfrostProvider(demeterUrl()));
+
+/**
+ * The validator is both the spending script and the minting policy, so the
+ * seals and SHARE tokens carry the address's script hash as policy id.
+ */
+export const policyId = (): string => deserializeAddress(grantsAddress()).scriptHash;
+
+/** All genuine employment records and grants. Read-only: no wallet needed. */
+export async function loadLedger(): Promise<Ledger> {
+  const utxos = await getProvider().fetchAddressUTxOs(grantsAddress());
+  return buildLedger(utxos, policyId());
+}
+
+/** How many SHARE tokens the connected wallet holds. */
+export async function sharesOf(wallet: Wallet): Promise<bigint> {
+  const unit = policyId() + SHARE_NAME_HEX;
+  const balance = await wallet.mesh.getBalanceMesh();
+  return balance
+    .filter((a) => a.unit === unit)
+    .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+}
+
+// ---- transactions -------------------------------------------------------
+
+const NETWORK_ID = 0; // preprod
+
+/**
+ * The wallet's standard browser connection (CIP-30), which Mesh's builder
+ * reads UTxOs from and asks to sign. The wallet is already connected, so
+ * this does not show a new permission prompt.
+ */
+async function cip30(wallet: Wallet): Promise<Cip30WalletApi> {
+  const extension = (window as { cardano?: Record<string, { enable(): Promise<Cip30WalletApi> }> }).cardano?.[
+    wallet.name
+  ];
+  if (!extension) throw new Error(`The wallet "${wallet.name}" is not available in this browser.`);
+  return extension.enable();
+}
+
+const newBuilder = () => new TxBuilder({ network: "preprod", provider: getProvider() });
+
+/** The company's key hash, which makes the contract Acme's. */
+function company(): string {
+  const key = companyKeyHash();
+  if (!key) throw new Error("VITE_COMPANY_KEY_HASH is not set: see frontend/README.md");
+  return key;
+}
+
+/** Wait until the chain has the transaction (a block takes about 20 s on preprod). */
+async function confirmed(txHash: string, timeoutMs = 180_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      if ((await getProvider().fetchUTxOs(txHash)).length > 0) return;
+    } catch {
+      // not indexed yet
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error(`Sent, but not confirmed after 3 minutes. Transaction: ${txHash}`);
+}
+
+/** Lace asks the user to approve; then the transaction is submitted and awaited. */
+async function signSubmitConfirm(built: Awaited<ReturnType<typeof equity.exercise>>): Promise<TxHash> {
+  await built.sign();
+  await built.submit();
+  await confirmed(built.txHash);
+  return built.txHash;
+}
+
+/**
+ * "New grant", signed by the company. An employee without a record first gets
+ * one (a separate transaction, so Lace asks twice); every later grant reuses it.
+ */
+export async function createGrant(wallet: Wallet, input: CreateGrantInput): Promise<TxHash> {
+  const api = await cip30(wallet);
+  let seal = input.employment?.seal;
+  if (seal === undefined) {
+    const record = await equity.createEmployment(newBuilder(), api, company(), input.employee.hash, NETWORK_ID);
+    const recordTx = await signSubmitConfirm(record);
+    const outputs = await getProvider().fetchUTxOs(recordTx);
+    const unit = outputs.flatMap((u) => u.output.amount).find((a) => a.unit.startsWith(policyId()))?.unit;
+    if (!unit) throw new Error(`The new record was not found in transaction ${recordTx}`);
+    seal = unit.slice(policyId().length);
+  }
+  const grant = await equity.createGrant(
+    newBuilder(),
+    api,
+    company(),
+    {
+      employeeKeyHash: input.employee.hash,
+      employmentSeal: seal,
+      totalOptions: input.total_options,
+      exercisePrice: input.exercise_price,
+      vestingStart: input.vesting_start,
+      vestingPeriod: input.vesting_period,
+      vestingEnd: input.vesting_end,
+      exerciseWindow: input.exercise_window,
+    },
+    NETWORK_ID,
+  );
+  return signSubmitConfirm(grant);
+}
+
+/** "Record a departure", dated now, signed by whoever is connected (company or employee). */
+export async function recordDeparture(wallet: Wallet, input: RecordDepartureInput): Promise<TxHash> {
+  const built = await equity.recordDeparture(
+    newBuilder(),
+    await cip30(wallet),
+    company(),
+    wallet.keyHash,
+    input.employment.employment.employee.hash,
+    input.employment.seal,
+    NETWORK_ID,
+  );
+  return signSubmitConfirm(built);
+}
+
+/** "Buy options": the employee pays the company and receives SHARE tokens. */
+export async function exercise(wallet: Wallet, input: ExerciseInput): Promise<TxHash> {
+  const built = await equity.exercise(
+    newBuilder(),
+    await cip30(wallet),
+    company(),
+    companyAddress(),
+    input.grant.box.seal,
+    input.quantity,
+    NETWORK_ID,
+  );
+  return signSubmitConfirm(built);
+}

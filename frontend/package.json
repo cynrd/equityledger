@@ -1,0 +1,30 @@
+{
+  "name": "equityledger-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@meshsdk/core": "2.0.1",
+    "@meshsdk/react": "2.0.0-beta.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vite-plugin-node-polyfills": "^0.28.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "libsodium-wrappers-sumo": "0.8.4"
+  }
+}
