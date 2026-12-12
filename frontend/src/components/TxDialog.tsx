@@ -108,7 +108,7 @@ export function TxDialog({
             <p className="muted">Sent. A new block usually comes in 20 to 60 seconds.</p>
           )}
           {status.kind === "pending" && status.stage === "delivering" && (
-            <p className="muted">The purchase is on the chain. Waiting for Lace to show the shares in your wallet...</p>
+            <p className="muted">The purchase is on the chain. Checking that the shares reached your address...</p>
           )}
           {status.kind === "confirmed" && (
             <div className="tx-success">

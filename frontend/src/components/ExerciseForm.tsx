@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { exercise, sharesOf } from "../chain";
+import { exercise, sharesDelivered } from "../chain";
 import { companyName } from "../config";
 import { useSession } from "../session";
 import type { GrantWithRecord } from "../types";
@@ -13,13 +13,9 @@ const BUY_STEPS: DialogStep[] = [
   { key: "preparing", label: "Preparing the transaction" },
   { key: "signing", label: "Approve in Lace" },
   { key: "confirming", label: "Recorded on the chain" },
-  { key: "delivering", label: "Shares in your wallet" },
+  { key: "delivering", label: "Shares delivered to your wallet" },
 ];
 
-/** How long to wait for the wallet to show new shares before finishing anyway. */
-const DELIVERY_TIMEOUT_MS = 120_000;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * ADA kept aside when working out what the wallet can afford: the fee (about
@@ -90,33 +86,22 @@ export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; m
     event.preventDefault();
     if (!canBuy) return;
     const n = q;
-    let delivered = true;
     submit(
       async (connectedWallet, onStage) => {
         const wallet = connectedWallet();
-        const before = await sharesOf(wallet).catch(() => null);
         const txHash = await exercise(wallet, { grant, quantity: n }, onStage);
-        // the purchase is final; now wait until the wallet shows the shares
+        // the purchase is final; check on the chain that the shares reached your address
         onStage("delivering");
-        const deadline = Date.now() + DELIVERY_TIMEOUT_MS;
-        delivered = false;
-        while (before !== null && Date.now() < deadline) {
-          const now = await sharesOf(wallet).catch(() => before);
-          if (now >= before + n) {
-            delivered = true;
-            break;
-          }
-          await sleep(4000);
-        }
+        // the box may also hold shares bought before (merged with the change): at least n
+        const delivered = await sharesDelivered(txHash, wallet.keyHash);
+        if (delivered < n) throw new Error(`The purchase is on the chain, but only ${delivered} of ${n} shares reached your address. Transaction: ${txHash}`);
         return txHash;
       },
       () => ({
         title: "Purchase confirmed",
         message:
           `You bought ${plural(n, "option")} for ${formatAda(n * price)} ADA on ${formatDate(BigInt(Date.now()))}. ` +
-          (delivered
-            ? `${plural(n, "SHARE token")} are in your wallet.`
-            : `${plural(n, "SHARE token")} are yours on the chain; Lace will show them shortly.`),
+          `The ${plural(n, "SHARE token")} reached your wallet's address on the chain; Lace may take a minute to show them.`,
       }),
     );
   }

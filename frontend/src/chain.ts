@@ -63,11 +63,51 @@ export async function loadLedger(): Promise<Ledger> {
   return buildLedger(utxos, policyId());
 }
 
-/** How many SHARE tokens the connected wallet holds. */
+/** Mesh's provider also answers any Blockfrost-compatible path. */
+type RawGet = { get(path: string): Promise<unknown> };
+
+/**
+ * How many SHARE tokens the connected wallet holds, read from the chain (the
+ * wallet itself shows new tokens only after its next sync): every address
+ * holding SHARE, summed over those whose payment key is the wallet's.
+ */
 export async function sharesOf(wallet: Wallet): Promise<bigint> {
   const unit = policyId() + SHARE_NAME_HEX;
-  const balance = await wallet.mesh.getBalanceMesh();
-  return balance
+  const raw = getProvider() as unknown as RawGet;
+  let total = 0n;
+  for (let page = 1; ; page++) {
+    const holders = (await raw.get(`assets/${unit}/addresses?page=${page}`).catch((e: unknown) => {
+      // no SHARE minted yet: the asset is unknown
+      if (String(e).includes("404")) return [];
+      throw e;
+    })) as { address: string; quantity: string }[];
+    for (const h of holders) {
+      try {
+        if (deserializeAddress(h.address).pubKeyHash === wallet.keyHash) total += BigInt(h.quantity);
+      } catch {
+        // not a key address
+      }
+    }
+    if (holders.length < 100) return total;
+  }
+}
+
+/**
+ * SHARE tokens a confirmed transaction put at addresses of the key `keyHash`,
+ * read from the chain (not from the wallet, which shows them later).
+ */
+export async function sharesDelivered(txHash: TxHash, keyHash: string): Promise<bigint> {
+  const unit = policyId() + SHARE_NAME_HEX;
+  const outputs = await getProvider().fetchUTxOs(txHash);
+  return outputs
+    .filter((u) => {
+      try {
+        return deserializeAddress(u.output.address).pubKeyHash === keyHash;
+      } catch {
+        return false;
+      }
+    })
+    .flatMap((u) => u.output.amount)
     .filter((a) => a.unit === unit)
     .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
 }

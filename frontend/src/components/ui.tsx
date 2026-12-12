@@ -28,7 +28,13 @@ export function Card({ title, subtitle, children }: { title: string; subtitle?: 
 }
 
 /** One row of a vesting timeline: a date on the left, what happened on the right. */
-export type TimelineRow = { date: string; text: string; tone: "ok" | "muted" | "strong" };
+export type TimelineRow = {
+  date: string;
+  text: string;
+  tone: "ok" | "muted" | "strong";
+  /** Shown after the text on the same row, e.g. a "Show all" button. */
+  extra?: ReactNode;
+};
 
 export function Timeline({ rows }: { rows: TimelineRow[] }) {
   return (
@@ -36,7 +42,10 @@ export function Timeline({ rows }: { rows: TimelineRow[] }) {
       {rows.map((row, i) => (
         <li key={i}>
           <span>{row.date}</span>
-          <span className={row.tone}>{row.text}</span>
+          <span>
+            <span className={row.tone}>{row.text}</span>
+            {row.extra}
+          </span>
         </li>
       ))}
     </ul>

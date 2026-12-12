@@ -130,9 +130,6 @@ export function useLedger(): { state: LedgerState; reload: () => void; round: nu
   return { state, reload, round };
 }
 
-/** When to read the wallet's shares again after a transaction (ms). */
-const RE_READ_MS = [0, 10_000, 25_000, 45_000, 70_000];
-
 /** SHARE tokens in the connected wallet, or null while unknown. Read again on each ledger `round`. */
 export function useShares(session: Session, round: number): bigint | null {
   const mock = useContext(MockContext);
@@ -142,16 +139,12 @@ export function useShares(session: Session, round: number): bigint | null {
   useEffect(() => {
     if (mock || !wallet) return;
     let current = true;
-    const read = () =>
-      sharesOf(wallet)
-        .then((n) => current && setShares(n))
-        .catch((e: unknown) => console.warn("EquityLedger: could not read the wallet's shares", e));
-    // The wallet updates its own balance some seconds after a block: after a
-    // transaction (round > 0) read again a few times, so the number catches up.
-    const timers = (round > 0 ? RE_READ_MS : [0]).map((ms) => setTimeout(read, ms));
+    // read from the chain, which is up to date as soon as a transaction is confirmed
+    sharesOf(wallet)
+      .then((n) => current && setShares(n))
+      .catch((e: unknown) => console.warn("EquityLedger: could not read the wallet's shares", e));
     return () => {
       current = false;
-      timers.forEach(clearTimeout);
     };
   }, [mock, wallet, round]);
 

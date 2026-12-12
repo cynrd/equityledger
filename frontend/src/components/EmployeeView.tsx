@@ -159,10 +159,8 @@ function LeftGrant({ grant, now, shares, reload, leftAt, windowAbove }: GrantPro
   const open = now < closes;
   const vestedAtLeft = vested(g, leftAt, leftAt);
 
-  const rows: TimelineRow[] = vestingSteps(g)
-    .filter((s) => s.at <= leftAt && s.amount > 0n)
-    .map((s) => ({ date: formatDate(s.at), text: `+${formatInt(s.amount)} vested`, tone: "ok" }));
-  rows.push({ date: formatDate(leftAt), text: `You left ${companyName()}`, tone: "strong" });
+  const done = vestingSteps(g).filter((s) => s.at <= leftAt && s.amount > 0n);
+  const after: TimelineRow[] = [{ date: formatDate(leftAt), text: `You left ${companyName()}`, tone: "strong" }];
 
   return (
     <>
@@ -189,7 +187,7 @@ function LeftGrant({ grant, now, shares, reload, leftAt, windowAbove }: GrantPro
         )}
       </div>
       <Card title={`How your ${plural(vestedAtLeft, "option")} vested`} subtitle={grantSummary(g, false)}>
-        <Timeline rows={rows} />
+        <StepsTimeline steps={done} period={g.vesting_period} after={after} />
       </Card>
       {/* kept even at 0, so a purchase's dialog stays until it is closed */}
       {(buyable > 0n || open) && <ExerciseForm grant={grant} max={buyable} onDone={reload} />}
@@ -202,10 +200,10 @@ function EmployedGrant({ grant, now }: GrantProps) {
   const steps = vestingSteps(g);
   const next = steps.find((s) => s.at > now);
 
-  const rows: TimelineRow[] = steps
-    .filter((s) => s.at <= now && s.amount > 0n)
-    .map((s) => ({ date: formatDate(s.at), text: `+${formatInt(s.amount)} vested`, tone: "ok" }));
-  if (next) rows.push({ date: formatDate(next.at), text: `next: +${formatInt(next.amount)}`, tone: "muted" });
+  const done = steps.filter((s) => s.at <= now && s.amount > 0n);
+  const after: TimelineRow[] = next
+    ? [{ date: formatDate(next.at), text: `next: +${formatInt(next.amount)}`, tone: "muted" }]
+    : [];
 
   return (
     <>
@@ -226,8 +224,74 @@ function EmployedGrant({ grant, now }: GrantProps) {
         />
       </div>
       <Card title="Your vesting so far" subtitle={grantSummary(g, true)}>
-        <Timeline rows={rows} />
+        <StepsTimeline steps={done} period={g.vesting_period} after={after} />
       </Card>
+    </>
+  );
+}
+
+/** How many vested steps are listed one by one before they are summed up in one line. */
+const SHORT_LIST = 3;
+
+type VestStep = { at: bigint; amount: bigint };
+
+const stepRow = (s: VestStep): TimelineRow => ({ date: formatDate(s.at), text: `+${formatInt(s.amount)} vested`, tone: "ok" });
+
+/**
+ * The vested steps in one line ("1 Jan 2025 to 22 Nov 2026: +100 every month:
+ * 24 steps, 2,400 vested") with a "Show all" button on that line; shown, they
+ * are grouped by year, each year opened on its own. Then the `after` rows (the
+ * departure, the next step). A few steps are simply listed.
+ */
+function StepsTimeline({ steps, period, after }: { steps: VestStep[]; period: bigint; after: TimelineRow[] }) {
+  const [open, setOpen] = useState(false);
+  if (steps.length <= SHORT_LIST) return <Timeline rows={[...steps.map(stepRow), ...after]} />;
+
+  const amounts = steps.map((s) => s.amount);
+  const min = amounts.reduce((a, b) => (b < a ? b : a));
+  const max = amounts.reduce((a, b) => (b > a ? b : a));
+  const total = amounts.reduce((a, b) => a + b, 0n);
+  const per = min === max ? `+${formatInt(min)}` : `+${formatInt(min)} to +${formatInt(max)}`;
+  const every = formatPeriod(period).replace(/^1 /, "");
+  const summary: TimelineRow = {
+    date: `${formatDate(steps[0].at)} to ${formatDate(steps[steps.length - 1].at)}`,
+    text: `${per} every ${every}: ${steps.length} steps, ${formatInt(total)} vested`,
+    tone: "ok",
+    extra: (
+      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide steps" : `Show all ${steps.length} steps`}
+      </button>
+    ),
+  };
+
+  // steps by calendar year (UTC, like the dates shown)
+  const years = new Map<number, VestStep[]>();
+  for (const s of steps) {
+    const y = new Date(Number(s.at)).getUTCFullYear();
+    years.set(y, [...(years.get(y) ?? []), s]);
+  }
+
+  return (
+    <>
+      <Timeline rows={[summary]} />
+      {open && (
+        <div className="years">
+          {[...years].map(([year, list]) => (
+            <details key={year} className="year">
+              <summary>
+                <span className="year-name">{year}</span>
+                <span>
+                  {plural(BigInt(list.length), "step")}, +{formatInt(list.reduce((a, s) => a + s.amount, 0n))}
+                </span>
+                <span className="link-button when-closed">Show</span>
+                <span className="link-button when-open">Hide</span>
+              </summary>
+              <Timeline rows={list.map(stepRow)} />
+            </details>
+          ))}
+        </div>
+      )}
+      {after.length > 0 && <Timeline rows={after} />}
     </>
   );
 }
