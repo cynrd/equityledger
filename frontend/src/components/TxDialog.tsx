@@ -110,7 +110,7 @@ export function TxDialog({
             <p className="muted">Lace has opened a window: check the details there and approve.</p>
           )}
           {status.kind === "pending" && status.stage === "confirming" && (
-            <p className="muted">Sent. Waiting for the next block, which usually takes 20 to 60 seconds.</p>
+            <p className="muted">Waiting for the next block: usually 20 to 60 seconds, sometimes a few minutes.</p>
           )}
           {status.kind === "pending" && status.stage === "delivering" && (
             <p className="muted">The purchase is on the chain. Checking that the shares reached your address...</p>
@@ -155,7 +155,7 @@ export function TxDialog({
               Cancel (nothing has been sent yet)
             </button>
           ) : (
-            <p className="muted">Sent: it cannot be called back. You can close this when it finishes.</p>
+            <p className="muted">It can no longer be cancelled. You can close this window when it finishes.</p>
           )}
         </div>
       </div>
