@@ -138,7 +138,7 @@ export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: 
           {nothingLeft && <p className="muted">Nothing left to buy from this grant.</p>}
           {!nothingLeft && lovelace !== null && (
             <p className="muted">
-              Your wallet has {formatAda(lovelace)} ADA:{" "}
+              Your wallet has {formatAda(lovelace, "down")} ADA:{" "}
               {canBuy
                 ? `enough for up to ${plural(limit, "option")} at ${formatAda(price)} ADA each, keeping ${formatAda(RESERVE)} ADA aside for the network fee and the minimum ADA that must stay with your new shares (unused ADA stays in your wallet).`
                 : `not enough for 1 option at ${formatAda(price)} ADA, plus about ${formatAda(RESERVE)} ADA for the fee and the shares' box.`}

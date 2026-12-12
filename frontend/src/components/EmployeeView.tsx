@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { purchasesOf, type Purchase } from "../chain";
 
 import { companyName } from "../config";
 import { keyHashOf } from "../decode";
@@ -165,6 +167,7 @@ function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithR
             },
           ]}
         />
+        <Purchases grant={grant} />
         {open && topClose !== null && closes !== topClose && <p className="muted">This grant can be bought until {formatDate(closes)}.</p>}
         {buying ? (
           <ExerciseForm grant={grant} max={buyable} onDone={reload} embedded />
@@ -267,6 +270,66 @@ function StepsTimeline({ steps, period, after }: { steps: VestStep[]; period: bi
           {after.length > 0 && <Timeline rows={after} />}
         </>
       )}
+    </div>
+  );
+}
+
+/** How often, and how many times, to ask again while the history lags behind the total. */
+const HISTORY_RETRY_MS = 4000;
+const HISTORY_RETRIES = 15;
+
+/**
+ * Each purchase from this grant: date, amount, and a link to the transaction
+ * (the proof). The provider computes its history lists a little after the
+ * boxes, so when the purchases add up to less than the grant's total bought,
+ * the list is incomplete: ask again until they match.
+ */
+function Purchases({ grant }: { grant: GrantWithRecord }) {
+  const [list, setList] = useState<Purchase[] | null>(null);
+  const boxRef = `${grant.box.ref.txHash}#${grant.box.ref.outputIndex}`;
+  const bought = grant.box.grant.exercised;
+
+  useEffect(() => {
+    if (bought === 0n) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (left: number) =>
+      purchasesOf(grant.box.seal)
+        .then((p) => {
+          if (!current) return;
+          setList(p);
+          const listed = p.reduce((a, x) => a + x.quantity, 0n);
+          if (listed < bought && left > 0) timer = setTimeout(() => read(left - 1), HISTORY_RETRY_MS);
+        })
+        .catch((e: unknown) => console.warn("EquityLedger: could not read the purchases", e));
+    read(HISTORY_RETRIES);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [grant.box.seal, boxRef, bought]);
+
+  if (bought === 0n) return null;
+  const listed = list?.reduce((a, x) => a + x.quantity, 0n) ?? 0n;
+  return (
+    <div className="purchases-block">
+      <h3>Your purchases from this grant</h3>
+      {list === null ? (
+        <p className="muted">Loading...</p>
+      ) : (
+        <ul className="purchases">
+          {list.map((p) => (
+            <li key={p.txHash}>
+              <span>{formatDate(p.at)}</span>
+              <span className="purchase-qty">bought {formatInt(p.quantity)}</span>
+              <a href={`https://preprod.cardanoscan.io/transaction/${p.txHash}`} target="_blank" rel="noreferrer">
+                transaction
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list !== null && listed < bought && <p className="muted">Updating: the latest purchase is still being indexed...</p>}
     </div>
   );
 }

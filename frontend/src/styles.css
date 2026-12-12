@@ -739,3 +739,29 @@ input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.purchases {
+  list-style: none;
+  margin: 0 0 0 1em;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.purchases li {
+  display: grid;
+  grid-template-columns: 7.5em 8em auto;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.purchase-qty {
+  font-variant-numeric: tabular-nums;
+}
+
+.purchases-block h3 {
+  font-size: 15px;
+  margin: 4px 0;
+}

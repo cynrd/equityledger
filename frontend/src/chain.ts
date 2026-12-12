@@ -112,6 +112,41 @@ export async function sharesDelivered(txHash: TxHash, keyHash: string): Promise<
     .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
 }
 
+/** One purchase from a grant: when (block time, POSIX ms), how many, and the proof. */
+export type Purchase = { at: bigint; quantity: bigint; txHash: TxHash };
+
+/** All pages of a Blockfrost-compatible list (100 per page). */
+async function allPages<T>(path: string): Promise<T[]> {
+  const raw = getProvider() as unknown as RawGet;
+  const out: T[] = [];
+  for (let page = 1; ; page++) {
+    const sep = path.includes("?") ? "&" : "?";
+    const items = (await raw.get(`${path}${sep}page=${page}`).catch((e: unknown) => {
+      if (String(e).includes("404")) return [];
+      throw e;
+    })) as T[];
+    out.push(...items);
+    if (items.length < 100) return out;
+  }
+}
+
+/**
+ * The purchases from the grant whose seal is `grantSeal`, oldest first. The
+ * grant box holds only the total bought; the dates are in the chain's history:
+ * every purchase moves the grant's seal and mints SHARE in the same
+ * transaction, so the transactions that did both are the purchases.
+ */
+export async function purchasesOf(grantSeal: string): Promise<Purchase[]> {
+  const [moves, mints] = await Promise.all([
+    allPages<{ tx_hash: string; block_time: number }>(`assets/${policyId()}${grantSeal}/transactions?order=asc`),
+    allPages<{ tx_hash: string; action: string; amount: string }>(`assets/${policyId()}${SHARE_NAME_HEX}/history`),
+  ]);
+  const minted = new Map(mints.filter((m) => m.action === "minted").map((m) => [m.tx_hash, BigInt(m.amount)]));
+  return moves
+    .filter((t) => minted.has(t.tx_hash))
+    .map((t) => ({ at: BigInt(t.block_time) * 1000n, quantity: minted.get(t.tx_hash)!, txHash: t.tx_hash }));
+}
+
 // ---- transactions -------------------------------------------------------
 
 const NETWORK_ID = 0; // preprod

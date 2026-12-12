@@ -70,10 +70,17 @@ export function formatDate(ms: bigint): string {
 /** Today as "YYYY-MM-DD" (UTC), for date inputs. */
 export const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
-/** Lovelace as ADA: "2", "1.5", "2,400". */
-export function formatAda(lovelace: bigint): string {
-  const fraction = (lovelace % LOVELACE_PER_ADA).toString().padStart(6, "0").replace(/0+$/, "");
-  return `${formatInt(lovelace / LOVELACE_PER_ADA)}${fraction ? `.${fraction}` : ""}`;
+/**
+ * ADA with at most 2 decimals, trailing zeros dropped ("1", "0.5", "187.85"),
+ * as wallets show it. Rounded up by default, so an amount to pay is never
+ * shown smaller than it is; a balance passes "down", so it is never shown
+ * larger than it is.
+ */
+export function formatAda(lovelace: bigint, round: "up" | "down" = "up"): string {
+  const unit = LOVELACE_PER_ADA / 100n; // one hundredth of an ADA
+  const cents = round === "up" ? (lovelace + unit - 1n) / unit : lovelace / unit;
+  const fraction = (cents % 100n).toString().padStart(2, "0").replace(/0+$/, "");
+  return `${formatInt(cents / 100n)}${fraction ? `.${fraction}` : ""}`;
 }
 
 /** Whole days from `from` until `to`, rounded up (0 when `to` has passed). */

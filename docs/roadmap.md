@@ -43,3 +43,17 @@ Decisions taken during the hackathon about what the current version does not do 
 ## Shareholders
 
 - Shareholder voting with SHARE tokens, using the ContractsLibrary DAO modules.
+
+## Performance and hosting
+
+- **Purchase history per grant, not company-wide.** Today each grant card reads the whole SHARE mint
+  history to learn how many were bought in each of its transactions; that list grows with every
+  purchase in the company. Better: read only the grant's own transactions and take the difference of
+  its `exercised` total between consecutive grant boxes.
+- **A small indexer backend.** A service that follows the chain and keeps, per company, the people,
+  grants and purchases with dates, so the page makes one request instead of several. It is also where
+  the provider key would live, so a public page does not expose it.
+- **Reference script.** Publish the validator once and point transactions to it, instead of carrying
+  its code in every transaction (smaller transactions, lower fees).
+- **Exercise payment at least the minimum ADA.** A purchase whose price is under about 1 ADA needs its
+  payment output rounded up (the contract accepts paying at least the price).
