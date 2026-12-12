@@ -154,7 +154,7 @@ export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; m
         </button>
       </form>
       <p className="muted">Lace will ask you to sign. Nobody at {companyName()} has to approve it.</p>
-      <TxDialog title={`Buying ${plural(q, "option")}`} status={status} lastStage={lastStage} onClose={close} steps={BUY_STEPS} />
+      <TxDialog title={`Buying ${plural(q, "option")} for ${formatAda(q * price)} ADA`} status={status} lastStage={lastStage} onClose={close} steps={BUY_STEPS} />
     </Card>
   );
 }

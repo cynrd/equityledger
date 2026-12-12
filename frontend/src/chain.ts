@@ -129,6 +129,23 @@ async function cip30(wallet: Wallet): Promise<Cip30WalletApi> {
   return extension.enable();
 }
 
+/**
+ * The wallet as the transaction builder sees it: Lace gives the address and
+ * signs, but the wallet's boxes are read from the chain at that address (this
+ * object has no getUtxos, so Mesh reads them through the provider). Lace's own
+ * list of boxes can lag a block behind, and a transaction built from it would
+ * spend a box an earlier transaction already spent (the node refuses it with
+ * BadInputsUTxO).
+ */
+async function payer(wallet: Wallet) {
+  const api = await cip30(wallet);
+  return {
+    getChangeAddress: () => api.getChangeAddress(),
+    getNetworkId: () => api.getNetworkId(),
+    signTxWitnesses: (tx: string) => api.signTx(tx, true),
+  };
+}
+
 const newBuilder = () => new TxBuilder({ network: "preprod", provider: getProvider() });
 
 /** The company's key hash, which makes the contract Acme's. */
@@ -174,7 +191,7 @@ export async function createGrant(
   input: CreateGrantInput,
   onStage?: (stage: Stage) => void,
 ): Promise<TxHash> {
-  const api = await cip30(wallet);
+  const api = await payer(wallet);
   let seal = input.employment?.seal;
   if (seal === undefined) {
     const record = await equity.createEmployment(newBuilder(), api, company(), input.employee.hash, NETWORK_ID);
@@ -211,7 +228,7 @@ export async function recordDeparture(
 ): Promise<TxHash> {
   const built = await equity.recordDeparture(
     newBuilder(),
-    await cip30(wallet),
+    await payer(wallet),
     company(),
     wallet.keyHash,
     input.employment.employment.employee.hash,
@@ -229,7 +246,7 @@ export async function exercise(
 ): Promise<TxHash> {
   const built = await equity.exercise(
     newBuilder(),
-    await cip30(wallet),
+    await payer(wallet),
     company(),
     companyAddress(),
     input.grant.box.seal,
