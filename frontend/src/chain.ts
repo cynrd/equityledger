@@ -204,7 +204,6 @@ async function confirmed(txHash: string, timeoutMs = 180_000): Promise<void> {
   throw new Error(`Sent, but not confirmed after 3 minutes. Transaction: ${txHash}`);
 }
 
-/** Lace asks the user to approve; then the transaction is submitted and awaited. */
 /** Thrown when the user cancels before the transaction was sent. */
 export class Cancelled extends Error {
   constructor() {
@@ -212,6 +211,7 @@ export class Cancelled extends Error {
   }
 }
 
+/** Lace asks the user to approve; then the transaction is submitted and awaited. */
 async function signSubmitConfirm(
   built: Awaited<ReturnType<typeof equity.exercise>>,
   onStage?: (stage: Stage) => void,
@@ -232,22 +232,48 @@ async function signSubmitConfirm(
  * "New grant", signed by the company. An employee without a record first gets
  * one (a separate transaction, so Lace asks twice); every later grant reuses it.
  */
+/**
+ * A grant for a new person takes two transactions: the employment record
+ * first, then the grant, which the contract checks against that record (a
+ * transaction can only read boxes already on chain). `onPart` says which one
+ * is running; when the second fails, the record stays and a retry creates only
+ * the grant.
+ */
 export async function createGrant(
   wallet: Wallet,
   input: CreateGrantInput,
   onStage?: (stage: Stage) => void,
   signal?: AbortSignal,
+  onPart?: (part: "record" | "grant") => void,
 ): Promise<TxHash> {
   const api = await payer(wallet);
   let seal = input.employment?.seal;
+  const newPerson = seal === undefined;
   if (seal === undefined) {
+    onPart?.("record");
     const record = await equity.createEmployment(newBuilder(), api, company(), input.employee.hash, NETWORK_ID);
     const recordTx = await signSubmitConfirm(record, onStage, signal);
     const outputs = await getProvider().fetchUTxOs(recordTx);
     const unit = outputs.flatMap((u) => u.output.amount).find((a) => a.unit.startsWith(policyId()))?.unit;
     if (!unit) throw new Error(`The new record was not found in transaction ${recordTx}`);
     seal = unit.slice(policyId().length);
+    onPart?.("grant");
   }
+  try {
+    return await createGrantOnly(api, input, seal, onStage, signal);
+  } catch (e) {
+    if (!newPerson || e instanceof Cancelled) throw e;
+    throw new Error("The employment record was created, but the grant was not. Submit again: it will only create the grant.", { cause: e });
+  }
+}
+
+async function createGrantOnly(
+  api: Awaited<ReturnType<typeof payer>>,
+  input: CreateGrantInput,
+  seal: string,
+  onStage?: (stage: Stage) => void,
+  signal?: AbortSignal,
+): Promise<TxHash> {
   const grant = await equity.createGrant(
     newBuilder(),
     api,

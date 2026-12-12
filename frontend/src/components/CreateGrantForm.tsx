@@ -17,6 +17,7 @@ import {
 } from "../units";
 import { useTxAction } from "../useTxAction";
 import { MAX_STEPS, vestingSteps } from "../vesting";
+import { directory } from "../directory";
 import { TxDialog } from "./TxDialog";
 
 const STEP_MONTHS = [1, 3, 4] as const;
@@ -33,12 +34,33 @@ type Fields = {
 
 const EMPTY: Fields = { employee: "", options: "", price: "", start: "", months: "4", steps: "", window: "" };
 
+/**
+ * The contract accepts only equal steps: the options must divide evenly by
+ * the number of steps. A message with the nearest totals that do, or null.
+ */
+function unevenSteps(options: string, steps: string): string | null {
+  let total, n;
+  try {
+    total = positiveInt(options, "Options");
+    n = positiveInt(steps, "Number of steps");
+  } catch {
+    return null; // not filled in yet: the other checks speak then
+  }
+  if (total % n === 0n) return null;
+  const lower = total - (total % n);
+  const higher = lower + n;
+  const tries = [lower, higher].filter((t) => t > 0n).map((t) => `${formatInt(t)} (${formatInt(t / n)} per step)`);
+  return `${formatInt(total)} options cannot be split into ${formatInt(n)} equal steps. Try ${tries.join(" or ")}.`;
+}
+
 /** The schedule part of the form, or null while it is incomplete. */
 function readSchedule(f: Fields) {
   const total_options = positiveInt(f.options, "Options");
   const vesting_start = dateToMs(f.start, "Vesting starts");
   const vesting_period = positiveInt(f.months, "A step every") * MS_PER_MONTH;
   const steps = positiveInt(f.steps, "Number of steps");
+  const uneven = unevenSteps(f.options, f.steps);
+  if (uneven) throw new Error(uneven);
   return { total_options, vesting_start, vesting_period, vesting_end: vesting_start + steps * vesting_period };
 }
 
@@ -77,14 +99,46 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
   const set = (name: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value });
   const sentence = scheduleSentence(f);
 
+  // the name, when the pasted wallet is in the company's directory
+  const who = (() => {
+    try {
+      return directory.nameOf(walletToKeyHash(f.employee, "wallet"));
+    } catch {
+      return null;
+    }
+  })();
+
+  const uneven = unevenSteps(f.options, f.steps);
+
+  // a person with no employment record yet needs two transactions
+  const isNew = (() => {
+    try {
+      const hash = walletToKeyHash(f.employee, "wallet");
+      return !ledger.employments.some((r) => keyHashOf(r.employment.employee) === hash);
+    } catch {
+      return false;
+    }
+  })();
+  const [part, setPart] = useState<"record" | "grant" | null>(null);
+  const title =
+    part === "record" ? "Step 1 of 2: creating the employment record" : part === "grant" ? "Step 2 of 2: creating the grant" : "Creating a grant";
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPart(null);
     submit(
       async (connectedWallet, onStage, signal) => {
         const input = readInput(f, ledger);
-        return createGrant(connectedWallet(), input, onStage, signal);
+        return createGrant(connectedWallet(), input, onStage, signal, (p) => {
+          setPart(p);
+          // the record is on chain now: reload, so a retry finds it and only creates the grant
+          if (p === "grant") {
+            onDone();
+            onStage("preparing");
+          }
+        });
       },
-      { title: "Grant created", message: "The grant is on chain. The employee sees it when they connect their wallet." },
+      { title: "Grant created", message: `The grant ${who ? `for ${who} ` : ""}is on chain. The employee sees it when they connect their wallet.` },
     );
   }
 
@@ -94,6 +148,7 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
       <label className="field">
         <span>Employee wallet ID</span>
         <input required value={f.employee} onChange={set("employee")} placeholder="addr_test1..." spellCheck={false} autoComplete="off" />
+        {who && <span className="muted">{who}</span>}
       </label>
       <div className="form-grid">
         <label className="field">
@@ -125,9 +180,18 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
           <input required inputMode="numeric" value={f.window} onChange={set("window")} />
         </label>
       </div>
-      {sentence && <p className="muted" aria-live="polite">{sentence}</p>}
-      <button type="submit" className="primary" disabled={busy}>Create grant</button>
-      <TxDialog title="Creating a grant" status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
+      {uneven ? (
+        <p className="form-error" aria-live="polite">{uneven}</p>
+      ) : (
+        sentence && <p className="muted" aria-live="polite">{sentence}</p>
+      )}
+      {isNew && (
+        <p className="muted">
+          {who ?? "This person"} is new: this takes two transactions (the employment record, then the grant). Lace will ask you to approve twice.
+        </p>
+      )}
+      <button type="submit" className="primary" disabled={busy || uneven !== null}>Create grant</button>
+      <TxDialog title={title} status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
     </form>
   );
 }

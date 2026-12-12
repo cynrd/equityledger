@@ -11,6 +11,8 @@ node_modules/
 # Environment (templates: .env.example files)
 .env
 .env.local
+# The company's names for wallet keys (template: frontend/employees.example.json)
+employees.local.json
 
 # IDE
 .idea/

@@ -110,7 +110,7 @@ export function TxDialog({
             <p className="muted">Lace has opened a window: check the details there and approve.</p>
           )}
           {status.kind === "pending" && status.stage === "confirming" && (
-            <p className="muted">Sent. A new block usually comes in 20 to 60 seconds.</p>
+            <p className="muted">Sent. Waiting for the next block, which usually takes 20 to 60 seconds.</p>
           )}
           {status.kind === "pending" && status.stage === "delivering" && (
             <p className="muted">The purchase is on the chain. Checking that the shares reached your address...</p>

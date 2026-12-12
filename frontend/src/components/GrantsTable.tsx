@@ -1,6 +1,7 @@
 import type { GrantWithRecord } from "../types";
-import { daysUntil, formatInt, plural, shortHash } from "../units";
+import { daysUntil, formatDate, formatInt, plural } from "../units";
 import { vested, windowCloses } from "../vesting";
+import { Person } from "./Person";
 
 /** "Employed · vesting" / "Left · N days to buy" / "Left · window closed". */
 function Status({ grant, now }: { grant: GrantWithRecord; now: bigint }) {
@@ -11,33 +12,55 @@ function Status({ grant, now }: { grant: GrantWithRecord; now: bigint }) {
   return <span className="chip">Left · window closed</span>;
 }
 
+/** "Dec 2024". */
+const monthYear = (ms: bigint) => formatDate(ms).split(" ").slice(1).join(" ");
+
+/** Every grant, one group of rows per person (they share one employment record, so one status). */
 export function GrantsTable({ grants, now }: { grants: GrantWithRecord[]; now: bigint }) {
+  const people = new Map<string, GrantWithRecord[]>();
+  for (const g of grants) people.set(g.record.seal, [...(people.get(g.record.seal) ?? []), g]);
+  const groups = [...people.values()].map((list) =>
+    [...list].sort((a, b) => (a.box.grant.vesting_start < b.box.grant.vesting_start ? -1 : a.box.grant.vesting_start > b.box.grant.vesting_start ? 1 : 0)),
+  );
+
   return (
     <div className="table-scroll">
       <table className="grants">
         <thead>
           <tr>
             <th scope="col">Employee</th>
+            <th scope="col">Grant from</th>
             <th scope="col">Options</th>
             <th scope="col">Vested</th>
             <th scope="col">Bought</th>
             <th scope="col">Status</th>
           </tr>
         </thead>
-        <tbody>
-          {grants.map((g) => {
-            const { grant } = g.box;
-            return (
-              <tr key={g.box.seal}>
-                <th scope="row" title={grant.employee.hash}><code>{shortHash(grant.employee.hash)}</code></th>
-                <td>{formatInt(grant.total_options)}</td>
-                <td>{formatInt(vested(grant, g.record.employment.left_at, now))}</td>
-                <td>{formatInt(grant.exercised)}</td>
-                <td><Status grant={g} now={now} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
+        {groups.map((list) => (
+          <tbody key={list[0].record.seal} className="person-group">
+            {list.map((g, i) => {
+              const { grant } = g.box;
+              return (
+                <tr key={g.box.seal}>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowSpan={list.length}>
+                      <Person keyHash={grant.employee.hash} />
+                    </th>
+                  )}
+                  <td>{monthYear(grant.vesting_start)}</td>
+                  <td>{formatInt(grant.total_options)}</td>
+                  <td>{formatInt(vested(grant, g.record.employment.left_at, now))}</td>
+                  <td>{formatInt(grant.exercised)}</td>
+                  {i === 0 && (
+                    <td rowSpan={list.length}>
+                      <Status grant={g} now={now} />
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
       </table>
     </div>
   );

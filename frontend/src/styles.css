@@ -765,3 +765,27 @@ input:disabled {
   font-size: 15px;
   margin: 4px 0;
 }
+
+.person {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.person code {
+  font-size: 12px;
+}
+
+.grants tbody.person-group + tbody.person-group tr:first-child > * {
+  border-top: 2px solid var(--line);
+}
+
+.grants th[scope="rowgroup"],
+.grants td[rowspan] {
+  vertical-align: top;
+}
+
+.form-error {
+  color: var(--error);
+  font-weight: 600;
+}
