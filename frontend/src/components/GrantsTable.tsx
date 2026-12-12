@@ -1,4 +1,5 @@
 import type { GrantWithRecord } from "../types";
+import { directory } from "../directory";
 import { daysUntil, formatDate, formatInt, plural } from "../units";
 import { vested, windowCloses } from "../vesting";
 import { Person } from "./Person";
@@ -19,9 +20,19 @@ const monthYear = (ms: bigint) => formatDate(ms).split(" ").slice(1).join(" ");
 export function GrantsTable({ grants, now }: { grants: GrantWithRecord[]; now: bigint }) {
   const people = new Map<string, GrantWithRecord[]>();
   for (const g of grants) people.set(g.record.seal, [...(people.get(g.record.seal) ?? []), g]);
-  const groups = [...people.values()].map((list) =>
-    [...list].sort((a, b) => (a.box.grant.vesting_start < b.box.grant.vesting_start ? -1 : a.box.grant.vesting_start > b.box.grant.vesting_start ? 1 : 0)),
-  );
+  const groups = [...people.values()]
+    .map((list) =>
+      [...list].sort((a, b) => (a.box.grant.vesting_start < b.box.grant.vesting_start ? -1 : a.box.grant.vesting_start > b.box.grant.vesting_start ? 1 : 0)),
+    )
+    // by name; people without one go last, by key
+    .sort((a, b) => {
+      const [ka, kb] = [a[0].box.grant.employee.hash, b[0].box.grant.employee.hash];
+      const [na, nb] = [directory.nameOf(ka), directory.nameOf(kb)];
+      if (na !== null && nb !== null) return na.localeCompare(nb);
+      if (na !== null) return -1;
+      if (nb !== null) return 1;
+      return ka.localeCompare(kb);
+    });
 
   return (
     <div className="table-scroll">
