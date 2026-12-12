@@ -72,7 +72,7 @@ function scheduleSentence(f: Fields): string | null {
 }
 
 export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: () => void }) {
-  const { status, lastStage, submit, close, busy } = useTxAction(onDone);
+  const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(onDone);
   const [f, setF] = useState<Fields>(EMPTY);
   const set = (name: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value });
   const sentence = scheduleSentence(f);
@@ -80,9 +80,9 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submit(
-      async (connectedWallet, onStage) => {
+      async (connectedWallet, onStage, signal) => {
         const input = readInput(f, ledger);
-        return createGrant(connectedWallet(), input, onStage);
+        return createGrant(connectedWallet(), input, onStage, signal);
       },
       { title: "Grant created", message: "The grant is on chain. The employee sees it when they connect their wallet." },
     );
@@ -127,7 +127,7 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
       </div>
       {sentence && <p className="muted" aria-live="polite">{sentence}</p>}
       <button type="submit" className="primary" disabled={busy}>Create grant</button>
-      <TxDialog title="Creating a grant" status={status} lastStage={lastStage} onClose={close} />
+      <TxDialog title="Creating a grant" status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
     </form>
   );
 }

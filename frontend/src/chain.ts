@@ -170,12 +170,23 @@ async function confirmed(txHash: string, timeoutMs = 180_000): Promise<void> {
 }
 
 /** Lace asks the user to approve; then the transaction is submitted and awaited. */
+/** Thrown when the user cancels before the transaction was sent. */
+export class Cancelled extends Error {
+  constructor() {
+    super("Cancelled: nothing was sent.");
+  }
+}
+
 async function signSubmitConfirm(
   built: Awaited<ReturnType<typeof equity.exercise>>,
   onStage?: (stage: Stage) => void,
+  signal?: AbortSignal,
 ): Promise<TxHash> {
+  if (signal?.aborted) throw new Cancelled();
   onStage?.("signing");
   await built.sign();
+  // the last moment to stop: after this the transaction is on its way
+  if (signal?.aborted) throw new Cancelled();
   await built.submit();
   onStage?.("confirming");
   await confirmed(built.txHash);
@@ -190,12 +201,13 @@ export async function createGrant(
   wallet: Wallet,
   input: CreateGrantInput,
   onStage?: (stage: Stage) => void,
+  signal?: AbortSignal,
 ): Promise<TxHash> {
   const api = await payer(wallet);
   let seal = input.employment?.seal;
   if (seal === undefined) {
     const record = await equity.createEmployment(newBuilder(), api, company(), input.employee.hash, NETWORK_ID);
-    const recordTx = await signSubmitConfirm(record, onStage);
+    const recordTx = await signSubmitConfirm(record, onStage, signal);
     const outputs = await getProvider().fetchUTxOs(recordTx);
     const unit = outputs.flatMap((u) => u.output.amount).find((a) => a.unit.startsWith(policyId()))?.unit;
     if (!unit) throw new Error(`The new record was not found in transaction ${recordTx}`);
@@ -217,7 +229,7 @@ export async function createGrant(
     },
     NETWORK_ID,
   );
-  return signSubmitConfirm(grant, onStage);
+  return signSubmitConfirm(grant, onStage, signal);
 }
 
 /** "Record a departure", dated now, signed by whoever is connected (company or employee). */
@@ -225,6 +237,7 @@ export async function recordDeparture(
   wallet: Wallet,
   input: RecordDepartureInput,
   onStage?: (stage: Stage) => void,
+  signal?: AbortSignal,
 ): Promise<TxHash> {
   const built = await equity.recordDeparture(
     newBuilder(),
@@ -235,7 +248,7 @@ export async function recordDeparture(
     input.employment.seal,
     NETWORK_ID,
   );
-  return signSubmitConfirm(built, onStage);
+  return signSubmitConfirm(built, onStage, signal);
 }
 
 /** "Buy options": the employee pays the company and receives SHARE tokens. */
@@ -243,6 +256,7 @@ export async function exercise(
   wallet: Wallet,
   input: ExerciseInput,
   onStage?: (stage: Stage) => void,
+  signal?: AbortSignal,
 ): Promise<TxHash> {
   const built = await equity.exercise(
     newBuilder(),
@@ -253,5 +267,5 @@ export async function exercise(
     input.quantity,
     NETWORK_ID,
   );
-  return signSubmitConfirm(built, onStage);
+  return signSubmitConfirm(built, onStage, signal);
 }

@@ -57,8 +57,8 @@ function useWalletLovelace(): bigint | null {
  * "Buy options (exercise)": a number box and a slider, from 1 to what can be
  * bought now and the wallet can pay for; it starts at that maximum.
  */
-export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; max: bigint; onDone: () => void }) {
-  const { status, lastStage, submit, close, busy } = useTxAction(onDone);
+export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: GrantWithRecord; max: bigint; onDone: () => void; embedded?: boolean }) {
+  const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(onDone);
   const price = grant.box.grant.exercise_price;
   const lovelace = useWalletLovelace();
 
@@ -87,9 +87,9 @@ export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; m
     if (!canBuy) return;
     const n = q;
     submit(
-      async (connectedWallet, onStage) => {
+      async (connectedWallet, onStage, signal) => {
         const wallet = connectedWallet();
-        const txHash = await exercise(wallet, { grant, quantity: n }, onStage);
+        const txHash = await exercise(wallet, { grant, quantity: n }, onStage, signal);
         // the purchase is final; check on the chain that the shares reached your address
         onStage("delivering");
         // the box may also hold shares bought before (merged with the change): at least n
@@ -106,8 +106,8 @@ export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; m
     );
   }
 
-  return (
-    <Card title="Buy options (exercise)">
+  const body = (
+    <>
       <form className="buy" onSubmit={onSubmit}>
         <div className="field grow">
           <label htmlFor={`qty-${grant.box.seal}`}>How many options (up to {formatInt(max)} vested)</label>
@@ -154,7 +154,9 @@ export function ExerciseForm({ grant, max, onDone }: { grant: GrantWithRecord; m
         </button>
       </form>
       <p className="muted">Lace will ask you to sign. Nobody at {companyName()} has to approve it.</p>
-      <TxDialog title={`Buying ${plural(q, "option")} for ${formatAda(q * price)} ADA`} status={status} lastStage={lastStage} onClose={close} steps={BUY_STEPS} />
-    </Card>
+      <TxDialog title={`Buying ${plural(q, "option")} for ${formatAda(q * price)} ADA`} status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} steps={BUY_STEPS} />
+    </>
   );
+  // plain JSX, not a wrapper component made here: that would rebuild the form on every keystroke
+  return embedded ? <div className="buy-embedded">{body}</div> : <Card title="Buy options (exercise)">{body}</Card>;
 }

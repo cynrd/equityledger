@@ -2,15 +2,19 @@ import { useState } from "react";
 
 import { companyName } from "../config";
 import { keyHashOf } from "../decode";
-import type { Grant, GrantWithRecord, Ledger } from "../types";
+import type { GrantWithRecord, Ledger } from "../types";
 import { daysUntil, formatAda, formatDate, formatInt, formatPeriod, MS_PER_DAY, plural } from "../units";
 import { buyableNow, vested, vestingSteps, windowCloses } from "../vesting";
 import { ExerciseForm } from "./ExerciseForm";
-import { Card, EmptyState, StatCard, Timeline, type TimelineRow } from "./ui";
+import { EmptyState, StatCard, Timeline, type TimelineRow } from "./ui";
 
 type Props = { ledger: Ledger; keyHash: string | null; shares: bigint | null; now: bigint; reload: () => void };
 
-/** The connected wallet's own grants. */
+/**
+ * The connected wallet's own grants: on top, what can still be bought (or what
+ * has vested) and the shares owned; below, one grant at a time as a small
+ * calculation (granted, vested, bought, can still buy), with its buy form.
+ */
 export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
   // sorted by start date (then seal): the chain lists boxes in no fixed order
   const mine = ledger.grants
@@ -20,9 +24,6 @@ export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
         ? (a.box.grant.vesting_start < b.box.grant.vesting_start ? -1 : 1)
         : a.box.seal.localeCompare(b.box.seal),
     );
-  // the open tab, by the grant's seal (it survives reloads; a position would not)
-  const [tab, setTab] = useState<string | null>(null);
-
   if (mine.length === 0) {
     return (
       <EmptyState title="No grants yet">
@@ -31,50 +32,29 @@ export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
     );
   }
 
-  const grantView = (g: GrantWithRecord, single: boolean) => {
-    const leftAt = g.record.employment.left_at;
-    // `shares` belongs to the wallet, not to a grant: shown once.
-    const props = { grant: g, now, shares: single ? shares : undefined, reload };
-    return leftAt !== null && leftAt <= now
-      ? <LeftGrant {...props} leftAt={leftAt} windowAbove={single ? null : firstWindowClose(mine, leftAt, now)} />
-      : <EmployedGrant {...props} />;
-  };
+  // all grants share one employment record, so one departure date
+  const leftAt = mine[0].record.employment.left_at;
+  const left = leftAt !== null && leftAt <= now ? leftAt : null;
 
-  // One grant: no summary and no tabs, the grant's own figures say it all.
-  if (mine.length === 1) {
-    return (
-      <section className="view">
-        <h1>Your options at {companyName()}</h1>
-        {grantView(mine[0], true)}
-      </section>
-    );
-  }
-
-  const shown = mine.find((g) => g.box.seal === tab) ?? mine[0];
   return (
     <section className="view">
       <h1>Your options at {companyName()}</h1>
-      <Summary grants={mine} now={now} shares={shares} />
-      <div className="tabs" role="tablist" aria-label="Your grants">
-        {mine.map((g, i) => (
-          <button
-            key={g.box.seal}
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={g === shown}
-            onClick={() => setTab(g.box.seal)}
-          >
-            Grant {i + 1} · {plural(g.box.grant.total_options, "option")} from {monthYear(g.box.grant.vesting_start)}
-          </button>
-        ))}
-      </div>
-      <div className="view" role="tabpanel" key={shown.box.seal}>
-        {grantView(shown, false)}
+      {left !== null ? <LeftTop grants={mine} leftAt={left} now={now} shares={shares} /> : <EmployedTop grants={mine} now={now} shares={shares} />}
+      <div className="grant-cards">
+        {mine.map((g) =>
+          left !== null
+            ? <LeftGrant key={g.box.seal} grant={g} leftAt={left} now={now} reload={reload} topClose={firstWindowClose(mine, left, now)} />
+            : <EmployedGrant key={g.box.seal} grant={g} now={now} />,
+        )}
       </div>
     </section>
   );
 }
+
+/** "Dec 2024". */
+const monthYear = (ms: bigint) => formatDate(ms).split(" ").slice(1).join(" ");
+
+const sum = (xs: bigint[]) => xs.reduce((a, b) => a + b, 0n);
 
 /** The earliest closing date among the grants that can still be bought from, or null. */
 function firstWindowClose(grants: GrantWithRecord[], leftAt: bigint, now: bigint): bigint | null {
@@ -84,185 +64,167 @@ function firstWindowClose(grants: GrantWithRecord[], leftAt: bigint, now: bigint
     .reduce<bigint | null>((min, c) => (min === null || c < min ? c : min), null);
 }
 
-/** "Dec 2024". */
-const monthYear = (ms: bigint) => formatDate(ms).split(" ").slice(1).join(" ");
+/** "at 1 ADA each", or nothing when the grants have different prices. */
+function priceNote(grants: GrantWithRecord[]): string | undefined {
+  const prices = grants.map((g) => g.box.grant.exercise_price);
+  return prices.every((p) => p === prices[0]) ? `at ${formatAda(prices[0])} ADA each` : "prices differ: see each grant";
+}
 
-/** Totals over all of a person's grants (they share one employment record). */
-function Summary({ grants, now, shares }: { grants: GrantWithRecord[]; now: bigint; shares: bigint | null }) {
-  const leftAt = grants[0].record.employment.left_at;
-  const sharesCard = (
-    <StatCard label="Shares you own" value={shares === null ? "..." : formatInt(shares)} note="SHARE tokens in your wallet" />
-  );
+function SharesCard({ shares }: { shares: bigint | null }) {
+  return <StatCard label="You own" value={shares === null ? "..." : plural(shares, "share")} note="SHARE tokens in your wallet" />;
+}
 
-  if (leftAt !== null && leftAt <= now) {
-    const vestedTotal = grants.reduce((sum, g) => sum + vested(g.box.grant, leftAt, leftAt), 0n);
-    const buyable = grants.reduce((sum, g) => sum + buyableNow(g.box.grant, leftAt, now), 0n);
-    // each grant has its own window: the summary shows the first one to close
-    const firstClose = firstWindowClose(grants, leftAt, now);
-    const closes = grants.map((g) => windowCloses(g.box.grant, leftAt));
-    const sameWindow = closes.every((c) => c === closes[0]);
-    return (
+/** Someone who left: until when they can buy, how many, and what they own. */
+function LeftTop({ grants, leftAt, now, shares }: { grants: GrantWithRecord[]; leftAt: bigint; now: bigint; shares: bigint | null }) {
+  const buyable = sum(grants.map((g) => buyableNow(g.box.grant, leftAt, now)));
+  const close = firstWindowClose(grants, leftAt, now);
+  const lastClose = grants.map((g) => windowCloses(g.box.grant, leftAt)).reduce((a, b) => (b > a ? b : a));
+  const sentence =
+    close !== null
+      ? `You left on ${formatDate(leftAt)}. You can buy until ${formatDate(close)} (${plural(daysUntil(now, close), "day")} left).`
+      : now >= lastClose
+        ? `You left on ${formatDate(leftAt)}. The time to buy ended on ${formatDate(lastClose)}.`
+        : `You left on ${formatDate(leftAt)}. You have bought everything that vested.`;
+  return (
+    <>
+      <p className="lead">{sentence}</p>
       <div className="stats">
-        <StatCard label="Vested in total" value={plural(vestedTotal, "option")} note={`over ${grants.length} grants · you left on ${formatDate(leftAt)}`} />
-        <StatCard label="You can still buy" value={plural(buyable, "option")} note="from all your grants" />
-        {firstClose !== null ? (
-          <StatCard
-            label="Time left to buy"
-            value={plural(daysUntil(now, firstClose), "day")}
-            tone="warn"
-            note={sameWindow ? `until ${formatDate(firstClose)}` : `the first window closes on ${formatDate(firstClose)}; each grant shows its own`}
-          />
-        ) : (
-          <StatCard label="Time left to buy" value="Closed" small note={`ended on ${formatDate(closes.reduce((a, b) => (b > a ? b : a)))}`} />
-        )}
-        {sharesCard}
+        <StatCard label="You can still buy" value={plural(buyable, "option")} note={buyable > 0n ? priceNote(grants) : undefined} />
+        <SharesCard shares={shares} />
       </div>
-    );
-  }
+    </>
+  );
+}
 
-  const vestedTotal = grants.reduce((sum, g) => sum + vested(g.box.grant, null, now), 0n);
-  const optionsTotal = grants.reduce((sum, g) => sum + g.box.grant.total_options, 0n);
+/** Someone still employed: what has vested, what comes next, what they own. */
+function EmployedTop({ grants, now, shares }: { grants: GrantWithRecord[]; now: bigint; shares: bigint | null }) {
+  const vestedNow = sum(grants.map((g) => vested(g.box.grant, null, now)));
+  const granted = sum(grants.map((g) => g.box.grant.total_options));
   // the earliest coming step over all grants (same-day steps add up)
   const upcoming = grants.flatMap((g) => vestingSteps(g.box.grant).filter((s) => s.at > now));
   const nextAt = upcoming.reduce<bigint | null>((min, s) => (min === null || s.at < min ? s.at : min), null);
-  const nextAmount = upcoming.filter((s) => s.at === nextAt).reduce((sum, s) => sum + s.amount, 0n);
+  const nextAmount = sum(upcoming.filter((s) => s.at === nextAt).map((s) => s.amount));
+  const days = grants[0].box.grant.exercise_window / MS_PER_DAY;
   return (
-    <div className="stats">
-      <StatCard label="Vested so far" value={plural(vestedTotal, "option")} note={`of ${formatInt(optionsTotal)} over ${grants.length} grants`} />
-      {nextAt !== null
-        ? <StatCard label="Next step" value={`+${formatInt(nextAmount)}`} note={`on ${formatDate(nextAt)}`} />
-        : <StatCard label="Next step" value="None" small note="All your options have vested" />}
-      {sharesCard}
-    </div>
+    <>
+      <p className="lead">
+        Your options vest while you work at {companyName()}. You can buy them after you leave, within {plural(days, "day")}.
+      </p>
+      <div className="stats">
+        <StatCard label="Vested so far" value={plural(vestedNow, "option")} note={`of ${formatInt(granted)} granted`} />
+        {nextAt !== null
+          ? <StatCard label="Next step" value={`+${formatInt(nextAmount)}`} note={`on ${formatDate(nextAt)}`} />
+          : <StatCard label="Next step" value="None" small note="All your options have vested" />}
+        <SharesCard shares={shares} />
+      </div>
+    </>
   );
 }
 
-type GrantProps = { grant: GrantWithRecord; now: bigint; shares?: bigint | null; reload: () => void };
+/** One line of a grant's calculation. */
+type Line = { label: string; value: bigint; note?: string; total?: boolean };
 
-/** "Grant of 1,200 options from 1 Jan 2027, 100 every 4 months". */
-function grantSummary(g: Grant, withEnd: boolean): string {
-  const amounts = vestingSteps(g).map((s) => s.amount);
-  const min = amounts.reduce((a, b) => (b < a ? b : a));
-  const max = amounts.reduce((a, b) => (b > a ? b : a));
-  const each = min === max ? formatInt(min) : `${formatInt(min)} to ${formatInt(max)}`;
-  const end = withEnd ? ` until ${formatDate(g.vesting_end)}` : "";
-  return `Grant of ${plural(g.total_options, "option")} from ${formatDate(g.vesting_start)}, ${each} every ${formatPeriod(g.vesting_period)}${end}`;
+function Calculation({ lines }: { lines: Line[] }) {
+  return (
+    <dl className="calc">
+      {lines.map((l) => (
+        <div key={l.label} className={l.total ? "calc-total" : undefined}>
+          <dt>{l.label}</dt>
+          <dd>{formatInt(l.value)}</dd>
+          <dd className="muted">{l.note ?? ""}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
-const windowDays = (g: Grant) => plural(g.exercise_window / MS_PER_DAY, "day");
-
-/** `windowAbove`: the window date the summary already shows (null: no summary). */
-function LeftGrant({ grant, now, shares, reload, leftAt, windowAbove }: GrantProps & { leftAt: bigint; windowAbove: bigint | null }) {
+function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithRecord; leftAt: bigint; now: bigint; reload: () => void; topClose: bigint | null }) {
   const g = grant.box.grant;
+  const vestedAtLeft = vested(g, leftAt, leftAt);
   const buyable = buyableNow(g, leftAt, now);
   const closes = windowCloses(g, leftAt);
   const open = now < closes;
-  const vestedAtLeft = vested(g, leftAt, leftAt);
-
-  const done = vestingSteps(g).filter((s) => s.at <= leftAt && s.amount > 0n);
-  const after: TimelineRow[] = [{ date: formatDate(leftAt), text: `You left ${companyName()}`, tone: "strong" }];
+  const steps = vestingSteps(g).filter((s) => s.at <= leftAt && s.amount > 0n);
+  // the buy form opens under the calculation; it stays open after a purchase,
+  // so its dialog is not taken away before the user closes it
+  const [buying, setBuying] = useState(false);
 
   return (
-    <>
-      <div className="stats">
-        <StatCard
-          label="You can buy now"
-          value={plural(buyable, "option")}
-          note={`at ${formatAda(g.exercise_price)} ADA each · ${formatAda(buyable * g.exercise_price)} ADA for all`}
+    <section className="card panel grant-card" aria-label={`Grant from ${monthYear(g.vesting_start)}`}>
+      <h2>Grant from {monthYear(g.vesting_start)}</h2>
+        <Calculation
+          lines={[
+            { label: "Granted", value: g.total_options, note: `from ${formatDate(g.vesting_start)}` },
+            { label: "Vested", value: vestedAtLeft, note: "vesting stopped when you left" },
+            { label: "Bought from it", value: g.exercised },
+            {
+              label: "Can still buy",
+              value: buyable,
+              total: true,
+              note: buyable > 0n ? `at ${formatAda(g.exercise_price)} ADA each` : undefined,
+            },
+          ]}
         />
-        {closes !== windowAbove && (
-          <StatCard
-            label="Time left to buy"
-            value={plural(daysUntil(now, closes), "day")}
-            tone={open ? "warn" : undefined}
-            note={`${open ? "until" : "ended on"} ${formatDate(closes)} (${windowDays(g)} after you left)`}
-          />
+        {open && topClose !== null && closes !== topClose && <p className="muted">This grant can be bought until {formatDate(closes)}.</p>}
+        {buying ? (
+          <ExerciseForm grant={grant} max={buyable} onDone={reload} embedded />
+        ) : (
+          buyable > 0n &&
+          open && (
+            <button type="button" className="primary" onClick={() => setBuying(true)}>
+              Buy from this grant
+            </button>
+          )
         )}
-        {shares !== undefined && (
-          <StatCard
-            label="Shares you own"
-            value={shares === null ? "..." : formatInt(shares)}
-            note="SHARE tokens in your wallet"
-          />
-        )}
-      </div>
-      <Card title={`How your ${plural(vestedAtLeft, "option")} vested`} subtitle={grantSummary(g, false)}>
-        <StepsTimeline steps={done} period={g.vesting_period} after={after} />
-      </Card>
-      {/* kept even at 0, so a purchase's dialog stays until it is closed */}
-      {(buyable > 0n || open) && <ExerciseForm grant={grant} max={buyable} onDone={reload} />}
-    </>
+        <StepsTimeline steps={steps} period={g.vesting_period} after={[{ date: formatDate(leftAt), text: `You left ${companyName()}`, tone: "strong" }]} />
+    </section>
   );
 }
 
-function EmployedGrant({ grant, now }: GrantProps) {
+function EmployedGrant({ grant, now }: { grant: GrantWithRecord; now: bigint }) {
   const g = grant.box.grant;
-  const steps = vestingSteps(g);
-  const next = steps.find((s) => s.at > now);
-
-  const done = steps.filter((s) => s.at <= now && s.amount > 0n);
-  const after: TimelineRow[] = next
-    ? [{ date: formatDate(next.at), text: `next: +${formatInt(next.amount)}`, tone: "muted" }]
-    : [];
+  const all = vestingSteps(g);
+  const next = all.find((s) => s.at > now);
+  const vestedNow = vested(g, null, now);
+  const steps = all.filter((s) => s.at <= now && s.amount > 0n);
 
   return (
-    <>
-      <div className="stats">
-        <StatCard
-          label="Vested so far"
-          value={plural(vested(g, null, now), "option")}
-          note={`of ${formatInt(g.total_options)} · at ${formatAda(g.exercise_price)} ADA each`}
-        />
-        {next
-          ? <StatCard label="Next step" value={`+${formatInt(next.amount)}`} note={`on ${formatDate(next.at)}`} />
-          : <StatCard label="Next step" value="None" small note="All your options have vested" />}
-        <StatCard
-          label="When can I buy?"
-          value="After you leave"
-          small
-          note={`within ${windowDays(g)} of your last day`}
-        />
-      </div>
-      <Card title="Your vesting so far" subtitle={grantSummary(g, true)}>
-        <StepsTimeline steps={done} period={g.vesting_period} after={after} />
-      </Card>
-    </>
+    <section className="card panel grant-card" aria-label={`Grant from ${monthYear(g.vesting_start)}`}>
+      <h2>Grant from {monthYear(g.vesting_start)}</h2>
+      <Calculation
+        lines={[
+          { label: "Granted", value: g.total_options, note: `from ${formatDate(g.vesting_start)}, at ${formatAda(g.exercise_price)} ADA each` },
+          { label: "Vested so far", value: vestedNow, total: true, note: next ? `next +${formatInt(next.amount)} on ${formatDate(next.at)}` : "all vested" },
+          { label: "Not vested yet", value: g.total_options - vestedNow, note: `until ${formatDate(g.vesting_end)}` },
+        ]}
+      />
+      <StepsTimeline
+        steps={steps}
+        period={g.vesting_period}
+        after={next ? [{ date: formatDate(next.at), text: `next: +${formatInt(next.amount)}`, tone: "muted" }] : []}
+      />
+    </section>
   );
 }
-
-/** How many vested steps are listed one by one before they are summed up in one line. */
-const SHORT_LIST = 3;
 
 type VestStep = { at: bigint; amount: bigint };
 
 const stepRow = (s: VestStep): TimelineRow => ({ date: formatDate(s.at), text: `+${formatInt(s.amount)} vested`, tone: "ok" });
 
 /**
- * The vested steps in one line ("1 Jan 2025 to 22 Nov 2026: +100 every month:
- * 24 steps, 2,400 vested") with a "Show all" button on that line; shown, they
- * are grouped by year, each year opened on its own. Then the `after` rows (the
- * departure, the next step). A few steps are simply listed.
+ * "Show how it vested": hidden at first. Shown: one line with the total, the
+ * steps grouped by year (each year opened on its own), then the `after` rows
+ * (the departure, the next step).
  */
 function StepsTimeline({ steps, period, after }: { steps: VestStep[]; period: bigint; after: TimelineRow[] }) {
   const [open, setOpen] = useState(false);
-  if (steps.length <= SHORT_LIST) return <Timeline rows={[...steps.map(stepRow), ...after]} />;
+  if (steps.length === 0) return after.length > 0 ? <Timeline rows={after} /> : null;
 
   const amounts = steps.map((s) => s.amount);
   const min = amounts.reduce((a, b) => (b < a ? b : a));
   const max = amounts.reduce((a, b) => (b > a ? b : a));
-  const total = amounts.reduce((a, b) => a + b, 0n);
   const per = min === max ? `+${formatInt(min)}` : `+${formatInt(min)} to +${formatInt(max)}`;
   const every = formatPeriod(period).replace(/^1 /, "");
-  const summary: TimelineRow = {
-    date: `${formatDate(steps[0].at)} to ${formatDate(steps[steps.length - 1].at)}`,
-    text: `${per} every ${every}: ${steps.length} steps, ${formatInt(total)} vested`,
-    tone: "ok",
-    extra: (
-      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Hide steps" : `Show all ${steps.length} steps`}
-      </button>
-    ),
-  };
 
   // steps by calendar year (UTC, like the dates shown)
   const years = new Map<number, VestStep[]>();
@@ -272,26 +234,39 @@ function StepsTimeline({ steps, period, after }: { steps: VestStep[]; period: bi
   }
 
   return (
-    <>
-      <Timeline rows={[summary]} />
+    <div>
+      <button type="button" className="link-button no-indent" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide how it vested" : `Show how it vested (${plural(BigInt(steps.length), "step")})`}
+      </button>
       {open && (
-        <div className="years">
-          {[...years].map(([year, list]) => (
-            <details key={year} className="year">
-              <summary>
-                <span className="year-name">{year}</span>
-                <span>
-                  {plural(BigInt(list.length), "step")}, +{formatInt(list.reduce((a, s) => a + s.amount, 0n))}
-                </span>
-                <span className="link-button when-closed">Show</span>
-                <span className="link-button when-open">Hide</span>
-              </summary>
-              <Timeline rows={list.map(stepRow)} />
-            </details>
-          ))}
-        </div>
+        <>
+          <Timeline
+            rows={[
+              {
+                date: `${formatDate(steps[0].at)} to ${formatDate(steps[steps.length - 1].at)}`,
+                text: `${per} every ${every}: ${formatInt(sum(amounts))} vested`,
+                tone: "ok",
+              },
+            ]}
+          />
+          <div className="years">
+            {[...years].map(([year, list]) => (
+              <details key={year} className="year">
+                <summary>
+                  <span className="year-name">{year}</span>
+                  <span>
+                    {plural(BigInt(list.length), "step")}, +{formatInt(sum(list.map((s) => s.amount)))}
+                  </span>
+                  <span className="link-button when-closed">Show</span>
+                  <span className="link-button when-open">Hide</span>
+                </summary>
+                <Timeline rows={list.map(stepRow)} />
+              </details>
+            ))}
+          </div>
+          {after.length > 0 && <Timeline rows={after} />}
+        </>
       )}
-      {after.length > 0 && <Timeline rows={after} />}
-    </>
+    </div>
   );
 }

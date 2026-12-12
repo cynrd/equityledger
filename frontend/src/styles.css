@@ -18,12 +18,12 @@
 }
 
 [data-theme="light"] {
-  --bg: #f6f6f3;
+  --bg: #e6e8ec;
   --surface: #ffffff;
-  --surface2: #f0f1f4;
+  --surface2: #f3f4f7;
   --text: #15171c;
-  --muted: #4a505c;
-  --line: #dcdfe5;
+  --muted: #39404b;
+  --line: #b4bbc7;
   --accent: #2457d6;
   --accent-text: #ffffff;
   --ok: #1d7a4c;
@@ -630,9 +630,15 @@ button.pill[aria-pressed="true"] {
 .year summary {
   list-style: none;
   cursor: pointer;
-  display: flex;
+  /* fixed columns, so every year's Show/Hide link lines up */
+  display: grid;
+  grid-template-columns: 3.5em 11em auto;
   gap: 12px;
   align-items: baseline;
+}
+
+.year summary .link-button {
+  margin-left: 0;
 }
 
 .year summary::-webkit-details-marker {
@@ -651,4 +657,85 @@ button.pill[aria-pressed="true"] {
 
 .year[open] .when-open {
   display: inline;
+}
+
+.lead {
+  font-size: 17px;
+}
+
+.calc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  max-width: 640px;
+}
+
+.calc > div {
+  display: grid;
+  grid-template-columns: 9em 5em 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.calc dt {
+  color: var(--muted);
+}
+
+.calc dd {
+  margin: 0;
+}
+
+.calc > div > dd:first-of-type {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-total {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-weight: 700;
+}
+
+.calc-total dt {
+  color: var(--text);
+}
+
+.link-button.no-indent {
+  margin-left: 0;
+}
+
+@media (max-width: 600px) {
+  .calc > div {
+    grid-template-columns: 1fr auto;
+  }
+
+  .calc > div > dd.muted {
+    grid-column: 1 / -1;
+  }
+}
+
+.grant-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.grant-card h2 {
+  font-size: 18px;
+}
+
+.buy-embedded {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+button:disabled,
+input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

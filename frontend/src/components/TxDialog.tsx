@@ -46,12 +46,17 @@ export function TxDialog({
   status,
   lastStage,
   onClose,
+  onCancel,
+  cancellable = false,
   steps = BASIC_STEPS,
 }: {
   title: string;
   status: TxStatus;
   lastStage: DialogStage;
   onClose: () => void;
+  /** Stops before sending; offered only while `cancellable` (before the transaction is sent). */
+  onCancel?: () => void;
+  cancellable?: boolean;
   steps?: DialogStep[];
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -141,9 +146,17 @@ export function TxDialog({
         )}
 
         <div className="dialog-actions">
-          <button ref={closeRef} type="button" className="primary" disabled={!finished} onClick={onClose}>
-            Close
-          </button>
+          {finished ? (
+            <button ref={closeRef} type="button" className="primary" onClick={onClose}>
+              Close
+            </button>
+          ) : cancellable && onCancel ? (
+            <button type="button" className="secondary" onClick={onCancel}>
+              Cancel (nothing has been sent yet)
+            </button>
+          ) : (
+            <p className="muted">Sent: it cannot be called back. You can close this when it finishes.</p>
+          )}
         </div>
       </div>
     </div>

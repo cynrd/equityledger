@@ -12,7 +12,7 @@ import { TxDialog } from "./TxDialog";
  * date are in docs/roadmap.md).
  */
 export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; now: bigint; onDone: () => void }) {
-  const { status, lastStage, submit, close, busy } = useTxAction(onDone);
+  const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(onDone);
   const employed = ledger.employments.filter((r) => r.employment.left_at === null);
   const [picked, setPicked] = useState("");
   const record = employed.find((r) => r.seal === picked) ?? employed[0];
@@ -21,7 +21,7 @@ export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; n
     event.preventDefault();
     if (!record) return;
     const who = shortHash(record.employment.employee.hash);
-    submit((connectedWallet, onStage) => recordDeparture(connectedWallet(), { employment: record }, onStage), {
+    submit((connectedWallet, onStage, signal) => recordDeparture(connectedWallet(), { employment: record }, onStage, signal), {
       title: "Departure recorded",
       message: `${who} left today. Their vesting has stopped on every grant, and their buying window has started.`,
     });
@@ -44,7 +44,7 @@ export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; n
           </label>
           <p>Last day of work: <strong>today, {formatDate(now)}</strong></p>
           <button type="submit" className="secondary" disabled={busy}>Record departure</button>
-          <TxDialog title="Recording a departure" status={status} lastStage={lastStage} onClose={close} />
+          <TxDialog title="Recording a departure" status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
         </>
       )}
     </form>

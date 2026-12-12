@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import type { Stage, TxHash, Wallet } from "./chain";
+import { Cancelled, type Stage, type TxHash, type Wallet } from "./chain";
 import { useSession } from "./session";
 
 /** The messages of an error's causes, innermost last (Mesh wraps the node's answer). */
@@ -39,6 +39,7 @@ export function useTxAction(onConfirmed?: () => void) {
   const session = useSession();
   const [status, setStatus] = useState<TxStatus>({ kind: "idle" });
   const [lastStage, setLastStage] = useState<DialogStage>("preparing");
+  const running = useRef<AbortController | null>(null);
 
   const connectedWallet = (): Wallet => {
     if (session.kind !== "connected") throw new Error("Connect your wallet first.");
@@ -48,19 +49,29 @@ export function useTxAction(onConfirmed?: () => void) {
   };
 
   async function submit(
-    run: (connectedWallet: () => Wallet, onStage: (stage: DialogStage) => void) => Promise<TxHash>,
+    run: (connectedWallet: () => Wallet, onStage: (stage: DialogStage) => void, signal: AbortSignal) => Promise<TxHash>,
     success: Success | ((txHash: TxHash) => Success),
   ) {
+    const controller = new AbortController();
+    running.current = controller;
+    const mine = () => running.current === controller && !controller.signal.aborted;
     setLastStage("preparing");
     setStatus({ kind: "pending", stage: "preparing" });
     try {
-      const txHash = await run(connectedWallet, (stage) => {
-        setLastStage(stage);
-        setStatus({ kind: "pending", stage });
-      });
+      const txHash = await run(
+        connectedWallet,
+        (stage) => {
+          if (!mine()) return;
+          setLastStage(stage);
+          setStatus({ kind: "pending", stage });
+        },
+        controller.signal,
+      );
+      if (!mine()) return;
       setStatus({ kind: "confirmed", txHash, success: typeof success === "function" ? success(txHash) : success });
       onConfirmed?.();
     } catch (e) {
+      if (!mine() || e instanceof Cancelled) return;
       console.error("EquityLedger: the transaction failed", e);
       setStatus({ kind: "failed", message: e instanceof Error ? e.message : String(e), details: causes(e) });
     }
@@ -68,5 +79,14 @@ export function useTxAction(onConfirmed?: () => void) {
 
   const close = () => setStatus({ kind: "idle" });
 
-  return { status, lastStage, submit, close, busy: status.kind !== "idle" };
+  /** Stop before sending (preparing or waiting for the signature): nothing is sent. */
+  const cancel = () => {
+    running.current?.abort();
+    running.current = null;
+    setStatus({ kind: "idle" });
+  };
+
+  const cancellable = status.kind === "pending" && (status.stage === "preparing" || status.stage === "signing");
+
+  return { status, lastStage, submit, close, cancel, cancellable, busy: status.kind !== "idle" };
 }
