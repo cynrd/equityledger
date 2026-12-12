@@ -21,7 +21,14 @@ Decisions taken during the hackathon about what the current version does not do 
   liquidation preferences, and needs an ADA to USD rate.
 
 - **Option pool cap:** a shared box with the pool size and the options granted so far, so the company cannot
-  grant more options than investors agreed to.
+  grant more options than investors agreed to. First version: the pool size is a number the company
+  publishes, and the app shows how much of the pool is still available. Later: investors set it, e.g.
+  a round requires the pool to be x% of the fully diluted shares, created before their money comes in
+  (the "option pool shuffle"), and changing it needs their signature.
+- **Founders** who vest are already covered: a founder is a person with an employment record and a grant
+  (possibly at a near-zero price), and leaves like any employee.
+- **Investors buying shares** in a round (shares minted against a payment, no vesting) and **options that can
+  be exercised only after an exit** (IPO or sale, declared in a company-published box) need contract changes.
 - **Company identity in the ContractsLibrary Settings box** instead of a validator parameter, so the
   company key can change (and the company can be a multisig smart wallet of the founders).
 - **Cliff before monthly steps** (e.g. 1-year cliff, then monthly), which needs a cliff field.

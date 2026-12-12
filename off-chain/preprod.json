@@ -1,0 +1,18 @@
+{
+  "network": "preprod",
+  "company": "69732bcf6d1fff99c5de2a98a67f9a92f3fe42fe96b5ce21884afcce",
+  "contractAddress": "addr_test1wqjn3ml372gz2vf8zfdvfa86qrcsuxfftdes246l98z79ugylnpqu",
+  "policyId": "2538eff1f290253127125ac4f4fa00f10e19295b7305575f29c5e2f1",
+  "anaRecord": "84f291986c53fdf3ed535b2f4d388a79667097bf9f1bd267e77992fbec66f50f",
+  "anaRecordTx": "78082501760f91777d7fdc6148890eccd28eaf93a7908e482e780c8662d29856",
+  "brunoRecord": "d6b0ac3357e2db86a936caf28c4a3028e8b28ad57c54392b7da581939ba182f7",
+  "brunoRecordTx": "15d06ca60aaee1b544e37e2d3609bd8f7c2c0f308ca3338bd98ab4ce691854a0",
+  "anaHireGrant": "2a84a7b6ae9cb514106fffc86c3910016b2de5d279dbf2e5d52d4ce9c5ce8759",
+  "anaHireGrantTx": "49c679b9b7fd88682dcf131579b865185511a71d8cc1db43c23043231def8f9c",
+  "anaRefresherGrant": "0c2cacc1a6d51b3865d73f55f75a8c1a60d2801279ad10fbbf1985ca922634a6",
+  "anaRefresherGrantTx": "f353dea0e05984ddc9e192c2488a480cf8d98b0ed184b74ad123ec49281fe5fc",
+  "brunoHireGrant": "1b79d9dd0b16fba5aff527e5e5be2f04c87fd3e44c5e096e618caae1189282c2",
+  "brunoHireGrantTx": "b0f847343c17e005d33d5f150995dda35d1b6f29797ec14094be813a38f6d561",
+  "anaDeparture": "84f291986c53fdf3ed535b2f4d388a79667097bf9f1bd267e77992fbec66f50f",
+  "anaDepartureTx": "aa33984eb4d635a4f296df9885dcf1dee4b0816a6c78c8b23c10e2e19ddad6af"
+}
