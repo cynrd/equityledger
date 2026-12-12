@@ -12,8 +12,16 @@ type Props = { ledger: Ledger; keyHash: string | null; shares: bigint | null; no
 
 /** The connected wallet's own grants. */
 export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
-  const mine = ledger.grants.filter((g) => keyHash !== null && keyHashOf(g.box.grant.employee) === keyHash);
-  const [tab, setTab] = useState(0);
+  // sorted by start date (then seal): the chain lists boxes in no fixed order
+  const mine = ledger.grants
+    .filter((g) => keyHash !== null && keyHashOf(g.box.grant.employee) === keyHash)
+    .sort((a, b) =>
+      a.box.grant.vesting_start !== b.box.grant.vesting_start
+        ? (a.box.grant.vesting_start < b.box.grant.vesting_start ? -1 : 1)
+        : a.box.seal.localeCompare(b.box.seal),
+    );
+  // the open tab, by the grant's seal (it survives reloads; a position would not)
+  const [tab, setTab] = useState<string | null>(null);
 
   if (mine.length === 0) {
     return (
@@ -42,7 +50,7 @@ export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
     );
   }
 
-  const shown = mine[Math.min(tab, mine.length - 1)];
+  const shown = mine.find((g) => g.box.seal === tab) ?? mine[0];
   return (
     <section className="view">
       <h1>Your options at {companyName()}</h1>
@@ -55,7 +63,7 @@ export function EmployeeView({ ledger, keyHash, shares, now, reload }: Props) {
             role="tab"
             className="tab"
             aria-selected={g === shown}
-            onClick={() => setTab(i)}
+            onClick={() => setTab(g.box.seal)}
           >
             Grant {i + 1} · {plural(g.box.grant.total_options, "option")} from {monthYear(g.box.grant.vesting_start)}
           </button>
@@ -183,7 +191,8 @@ function LeftGrant({ grant, now, shares, reload, leftAt, windowAbove }: GrantPro
       <Card title={`How your ${plural(vestedAtLeft, "option")} vested`} subtitle={grantSummary(g, false)}>
         <Timeline rows={rows} />
       </Card>
-      {buyable > 0n && <ExerciseForm grant={grant} max={buyable} onDone={reload} />}
+      {/* kept even at 0, so a purchase's dialog stays until it is closed */}
+      {(buyable > 0n || open) && <ExerciseForm grant={grant} max={buyable} onDone={reload} />}
     </>
   );
 }

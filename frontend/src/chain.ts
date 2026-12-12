@@ -14,6 +14,9 @@ import type { Credential, EmploymentBox, GrantWithRecord, Ledger } from "./types
 /** The wallet connected through the Mesh button, and its name ("lace"). */
 export type Wallet = { mesh: MeshCardanoBrowserWallet; name: string; keyHash: string };
 
+/** Where a transaction is: waiting for the wallet's signature, or sent and waiting for a block. */
+export type Stage = "signing" | "confirming";
+
 /** A submitted transaction's hash. */
 export type TxHash = string;
 
@@ -110,9 +113,14 @@ async function confirmed(txHash: string, timeoutMs = 180_000): Promise<void> {
 }
 
 /** Lace asks the user to approve; then the transaction is submitted and awaited. */
-async function signSubmitConfirm(built: Awaited<ReturnType<typeof equity.exercise>>): Promise<TxHash> {
+async function signSubmitConfirm(
+  built: Awaited<ReturnType<typeof equity.exercise>>,
+  onStage?: (stage: Stage) => void,
+): Promise<TxHash> {
+  onStage?.("signing");
   await built.sign();
   await built.submit();
+  onStage?.("confirming");
   await confirmed(built.txHash);
   return built.txHash;
 }
@@ -121,12 +129,16 @@ async function signSubmitConfirm(built: Awaited<ReturnType<typeof equity.exercis
  * "New grant", signed by the company. An employee without a record first gets
  * one (a separate transaction, so Lace asks twice); every later grant reuses it.
  */
-export async function createGrant(wallet: Wallet, input: CreateGrantInput): Promise<TxHash> {
+export async function createGrant(
+  wallet: Wallet,
+  input: CreateGrantInput,
+  onStage?: (stage: Stage) => void,
+): Promise<TxHash> {
   const api = await cip30(wallet);
   let seal = input.employment?.seal;
   if (seal === undefined) {
     const record = await equity.createEmployment(newBuilder(), api, company(), input.employee.hash, NETWORK_ID);
-    const recordTx = await signSubmitConfirm(record);
+    const recordTx = await signSubmitConfirm(record, onStage);
     const outputs = await getProvider().fetchUTxOs(recordTx);
     const unit = outputs.flatMap((u) => u.output.amount).find((a) => a.unit.startsWith(policyId()))?.unit;
     if (!unit) throw new Error(`The new record was not found in transaction ${recordTx}`);
@@ -148,11 +160,15 @@ export async function createGrant(wallet: Wallet, input: CreateGrantInput): Prom
     },
     NETWORK_ID,
   );
-  return signSubmitConfirm(grant);
+  return signSubmitConfirm(grant, onStage);
 }
 
 /** "Record a departure", dated now, signed by whoever is connected (company or employee). */
-export async function recordDeparture(wallet: Wallet, input: RecordDepartureInput): Promise<TxHash> {
+export async function recordDeparture(
+  wallet: Wallet,
+  input: RecordDepartureInput,
+  onStage?: (stage: Stage) => void,
+): Promise<TxHash> {
   const built = await equity.recordDeparture(
     newBuilder(),
     await cip30(wallet),
@@ -162,11 +178,15 @@ export async function recordDeparture(wallet: Wallet, input: RecordDepartureInpu
     input.employment.seal,
     NETWORK_ID,
   );
-  return signSubmitConfirm(built);
+  return signSubmitConfirm(built, onStage);
 }
 
 /** "Buy options": the employee pays the company and receives SHARE tokens. */
-export async function exercise(wallet: Wallet, input: ExerciseInput): Promise<TxHash> {
+export async function exercise(
+  wallet: Wallet,
+  input: ExerciseInput,
+  onStage?: (stage: Stage) => void,
+): Promise<TxHash> {
   const built = await equity.exercise(
     newBuilder(),
     await cip30(wallet),
@@ -176,5 +196,5 @@ export async function exercise(wallet: Wallet, input: ExerciseInput): Promise<Tx
     input.quantity,
     NETWORK_ID,
   );
-  return signSubmitConfirm(built);
+  return signSubmitConfirm(built, onStage);
 }

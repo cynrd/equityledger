@@ -32,8 +32,8 @@ export function App() {
 /** The connected wallet decides the view: the company's key sees the company view. */
 function Content({ theme }: { theme: Theme }) {
   const session = useSession();
-  const { state, reload } = useLedger();
-  const shares = useShares(session);
+  const { state, reload, round } = useLedger();
+  const shares = useShares(session, round);
   const now = BigInt(Date.now());
 
   if (session.kind === "disconnected") {

@@ -1,22 +1,44 @@
 import { useState } from "react";
 
-import type { TxHash, Wallet } from "./chain";
+import type { Stage, TxHash, Wallet } from "./chain";
 import { useSession } from "./session";
+
+/** The messages of an error's causes, innermost last (Mesh wraps the node's answer). */
+function causes(e: unknown): string {
+  const lines: string[] = [];
+  let c: unknown = e instanceof Error ? e.cause : undefined;
+  for (let depth = 0; c !== undefined && c !== null && depth < 6; depth++) {
+    lines.push(c instanceof Error ? c.message : typeof c === "string" ? c : JSON.stringify(c, null, 1));
+    c = c instanceof Error ? c.cause : undefined;
+  }
+  return lines.join("\n").slice(0, 4000);
+}
+
+/** Every step a dialog can show (the chain functions report signing and confirming). */
+export type DialogStage = "preparing" | Stage | "delivering";
+
+/** What the user sees once the transaction is on chain. */
+export type Success = { title: string; message: string };
 
 export type TxStatus =
   | { kind: "idle" }
-  | { kind: "pending" }
-  | { kind: "submitted"; txHash: TxHash }
-  | { kind: "failed"; message: string };
+  /** From the click until the block confirms it. */
+  | { kind: "pending"; stage: DialogStage }
+  | { kind: "confirmed"; txHash: TxHash; success: Success }
+  /** `details`: the chain of causes (e.g. the node's reason), for the curious and for bug reports. */
+  | { kind: "failed"; message: string; details: string };
 
 /**
- * Runs one transaction action and tracks its outcome for display. `run` gets
- * a function returning the connected wallet (it throws when none is), so a
- * form can check its input first and report that before asking for a wallet.
+ * Runs one transaction action and tracks its progress for TxDialog. `run`
+ * gets a function returning the connected wallet (it throws when none is), so
+ * a form can check its input first and report that before asking for a
+ * wallet, and `onStage` to pass to the chain function. The dialog stays until
+ * `close()`; the data is reloaded as soon as the transaction is confirmed.
  */
-export function useTxAction(onSubmitted?: () => void) {
+export function useTxAction(onConfirmed?: () => void) {
   const session = useSession();
   const [status, setStatus] = useState<TxStatus>({ kind: "idle" });
+  const [lastStage, setLastStage] = useState<DialogStage>("preparing");
 
   const connectedWallet = (): Wallet => {
     if (session.kind !== "connected") throw new Error("Connect your wallet first.");
@@ -25,15 +47,26 @@ export function useTxAction(onSubmitted?: () => void) {
     return session.wallet;
   };
 
-  async function submit(run: (connectedWallet: () => Wallet) => Promise<TxHash>) {
-    setStatus({ kind: "pending" });
+  async function submit(
+    run: (connectedWallet: () => Wallet, onStage: (stage: DialogStage) => void) => Promise<TxHash>,
+    success: Success | ((txHash: TxHash) => Success),
+  ) {
+    setLastStage("preparing");
+    setStatus({ kind: "pending", stage: "preparing" });
     try {
-      setStatus({ kind: "submitted", txHash: await run(connectedWallet) });
-      onSubmitted?.();
+      const txHash = await run(connectedWallet, (stage) => {
+        setLastStage(stage);
+        setStatus({ kind: "pending", stage });
+      });
+      setStatus({ kind: "confirmed", txHash, success: typeof success === "function" ? success(txHash) : success });
+      onConfirmed?.();
     } catch (e) {
-      setStatus({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+      console.error("EquityLedger: the transaction failed", e);
+      setStatus({ kind: "failed", message: e instanceof Error ? e.message : String(e), details: causes(e) });
     }
   }
 
-  return { status, submit };
+  const close = () => setStatus({ kind: "idle" });
+
+  return { status, lastStage, submit, close, busy: status.kind !== "idle" };
 }

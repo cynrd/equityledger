@@ -4,7 +4,7 @@ import { recordDeparture } from "../chain";
 import type { Ledger } from "../types";
 import { formatDate, shortHash } from "../units";
 import { useTxAction } from "../useTxAction";
-import { TxStatusLine } from "./TxStatusLine";
+import { TxDialog } from "./TxDialog";
 
 /**
  * Record a departure on an employee's employment record. Only the company
@@ -12,7 +12,7 @@ import { TxStatusLine } from "./TxStatusLine";
  * date are in docs/roadmap.md).
  */
 export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; now: bigint; onDone: () => void }) {
-  const { status, submit } = useTxAction(onDone);
+  const { status, lastStage, submit, close, busy } = useTxAction(onDone);
   const employed = ledger.employments.filter((r) => r.employment.left_at === null);
   const [picked, setPicked] = useState("");
   const record = employed.find((r) => r.seal === picked) ?? employed[0];
@@ -20,7 +20,11 @@ export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; n
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!record) return;
-    submit(async (connectedWallet) => recordDeparture(connectedWallet(), { employment: record }));
+    const who = shortHash(record.employment.employee.hash);
+    submit((connectedWallet, onStage) => recordDeparture(connectedWallet(), { employment: record }, onStage), {
+      title: "Departure recorded",
+      message: `${who} left today. Their vesting has stopped on every grant, and their buying window has started.`,
+    });
   }
 
   return (
@@ -39,8 +43,8 @@ export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; n
             </select>
           </label>
           <p>Last day of work: <strong>today, {formatDate(now)}</strong></p>
-          <button type="submit" className="secondary" disabled={status.kind === "pending"}>Record departure</button>
-          <TxStatusLine status={status} />
+          <button type="submit" className="secondary" disabled={busy}>Record departure</button>
+          <TxDialog title="Recording a departure" status={status} lastStage={lastStage} onClose={close} />
         </>
       )}
     </form>

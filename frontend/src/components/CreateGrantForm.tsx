@@ -17,7 +17,7 @@ import {
 } from "../units";
 import { useTxAction } from "../useTxAction";
 import { MAX_STEPS, vestingSteps } from "../vesting";
-import { TxStatusLine } from "./TxStatusLine";
+import { TxDialog } from "./TxDialog";
 
 const STEP_MONTHS = [1, 3, 4] as const;
 
@@ -72,17 +72,20 @@ function scheduleSentence(f: Fields): string | null {
 }
 
 export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: () => void }) {
-  const { status, submit } = useTxAction(onDone);
+  const { status, lastStage, submit, close, busy } = useTxAction(onDone);
   const [f, setF] = useState<Fields>(EMPTY);
   const set = (name: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value });
   const sentence = scheduleSentence(f);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submit(async (connectedWallet) => {
-      const input = readInput(f, ledger);
-      return createGrant(connectedWallet(), input);
-    });
+    submit(
+      async (connectedWallet, onStage) => {
+        const input = readInput(f, ledger);
+        return createGrant(connectedWallet(), input, onStage);
+      },
+      { title: "Grant created", message: "The grant is on chain. The employee sees it when they connect their wallet." },
+    );
   }
 
   return (
@@ -123,8 +126,8 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
         </label>
       </div>
       {sentence && <p className="muted" aria-live="polite">{sentence}</p>}
-      <button type="submit" className="primary" disabled={status.kind === "pending"}>Create grant</button>
-      <TxStatusLine status={status} />
+      <button type="submit" className="primary" disabled={busy}>Create grant</button>
+      <TxDialog title="Creating a grant" status={status} lastStage={lastStage} onClose={close} />
     </form>
   );
 }

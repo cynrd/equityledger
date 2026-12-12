@@ -97,7 +97,7 @@ export type LedgerState =
   | { kind: "failed" };
 
 /** All grants and records, loaded once and again on `reload()`. */
-export function useLedger(): { state: LedgerState; reload: () => void } {
+export function useLedger(): { state: LedgerState; reload: () => void; round: number } {
   const mock = useContext(MockContext);
   const [state, setState] = useState<LedgerState>({ kind: "loading" });
   const [round, setRound] = useState(0);
@@ -106,7 +106,8 @@ export function useLedger(): { state: LedgerState; reload: () => void } {
   useEffect(() => {
     if (mock) return;
     let current = true;
-    setState({ kind: "loading" });
+    // a reload keeps showing the current data (and any confirmation panel) until the new data arrives
+    setState((s) => (s.kind === "ready" ? s : { kind: "loading" }));
     loadLedger()
       .then((ledger) => current && setState({ kind: "ready", ledger }))
       .catch((e: unknown) => {
@@ -125,12 +126,15 @@ export function useLedger(): { state: LedgerState; reload: () => void } {
     };
   }, [mock, round]);
 
-  if (mock) return { state: { kind: "ready", ledger: mock.wallet === "companyEmpty" ? MOCK_EMPTY_LEDGER : MOCK_LEDGER }, reload };
-  return { state, reload };
+  if (mock) return { state: { kind: "ready", ledger: mock.wallet === "companyEmpty" ? MOCK_EMPTY_LEDGER : MOCK_LEDGER }, reload, round };
+  return { state, reload, round };
 }
 
-/** SHARE tokens in the connected wallet, or null while unknown. */
-export function useShares(session: Session): bigint | null {
+/** When to read the wallet's shares again after a transaction (ms). */
+const RE_READ_MS = [0, 10_000, 25_000, 45_000, 70_000];
+
+/** SHARE tokens in the connected wallet, or null while unknown. Read again on each ledger `round`. */
+export function useShares(session: Session, round: number): bigint | null {
   const mock = useContext(MockContext);
   const [shares, setShares] = useState<bigint | null>(null);
   const wallet = session.kind === "connected" ? session.wallet : null;
@@ -138,14 +142,18 @@ export function useShares(session: Session): bigint | null {
   useEffect(() => {
     if (mock || !wallet) return;
     let current = true;
-    setShares(null);
-    sharesOf(wallet)
-      .then((n) => current && setShares(n))
-      .catch((e: unknown) => console.warn("EquityLedger: could not read the wallet's shares", e));
+    const read = () =>
+      sharesOf(wallet)
+        .then((n) => current && setShares(n))
+        .catch((e: unknown) => console.warn("EquityLedger: could not read the wallet's shares", e));
+    // The wallet updates its own balance some seconds after a block: after a
+    // transaction (round > 0) read again a few times, so the number catches up.
+    const timers = (round > 0 ? RE_READ_MS : [0]).map((ms) => setTimeout(read, ms));
     return () => {
       current = false;
+      timers.forEach(clearTimeout);
     };
-  }, [mock, wallet]);
+  }, [mock, wallet, round]);
 
   if (mock) return MOCK_SHARES[mock.wallet] ?? 0n;
   return shares;
