@@ -752,7 +752,7 @@ input:disabled {
 
 .purchases li {
   display: grid;
-  grid-template-columns: 7.5em 8em auto;
+  grid-template-columns: 13em 8em auto;
   gap: 12px;
   align-items: baseline;
 }

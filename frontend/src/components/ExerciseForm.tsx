@@ -4,7 +4,7 @@ import { exercise, sharesDelivered } from "../chain";
 import { companyName } from "../config";
 import { useSession } from "../session";
 import type { GrantWithRecord } from "../types";
-import { formatAda, formatDate, formatInt, plural } from "../units";
+import { formatAda, formatDateTime, formatInt, plural } from "../units";
 import { useTxAction } from "../useTxAction";
 import { Card } from "./ui";
 import { TxDialog, type DialogStep } from "./TxDialog";
@@ -100,7 +100,7 @@ export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: 
       () => ({
         title: "Purchase confirmed",
         message:
-          `You bought ${plural(n, "option")} for ${formatAda(n * price)} ADA on ${formatDate(BigInt(Date.now()))}. ` +
+          `You bought ${plural(n, "option")} for ${formatAda(n * price)} ADA on ${formatDateTime(BigInt(Date.now()))}. ` +
           `The ${plural(n, "SHARE token")} reached your wallet's address on the chain; Lace may take a minute to show them.`,
       }),
     );

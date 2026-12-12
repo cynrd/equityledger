@@ -67,6 +67,26 @@ export function formatDate(ms: bigint): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+const hhmm = (h: number, m: number) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+
+/** POSIX ms as "12 Dec 2026, 18:09 UTC": every date and time on the page is UTC. */
+export function formatDateTime(ms: bigint): string {
+  const d = new Date(Number(ms));
+  return `${formatDate(ms)}, ${hhmm(d.getUTCHours(), d.getUTCMinutes())} UTC`;
+}
+
+/**
+ * Like formatDateTime, plus the device's clock in brackets when it differs:
+ * "12 Mar 2027, 14:32 UTC (11:32 your time)". Only for a deadline to act on.
+ */
+export function formatDeadline(ms: bigint): string {
+  const d = new Date(Number(ms));
+  if (d.getTimezoneOffset() === 0) return formatDateTime(ms);
+  const sameDay = d.getDate() === d.getUTCDate();
+  const local = sameDay ? hhmm(d.getHours(), d.getMinutes()) : `${d.getDate()} ${MONTHS[d.getMonth()]}, ${hhmm(d.getHours(), d.getMinutes())}`;
+  return `${formatDateTime(ms)} (${local} your time)`;
+}
+
 /** Today as "YYYY-MM-DD" (UTC), for date inputs. */
 export const todayIso = (): string => new Date().toISOString().slice(0, 10);
 

@@ -5,7 +5,7 @@ import { purchasesOf, type Purchase } from "../chain";
 import { companyName } from "../config";
 import { keyHashOf } from "../decode";
 import type { GrantWithRecord, Ledger } from "../types";
-import { daysUntil, formatAda, formatDate, formatInt, formatPeriod, MS_PER_DAY, plural } from "../units";
+import { daysUntil, formatAda, formatDate, formatDateTime, formatDeadline, formatInt, formatPeriod, MS_PER_DAY, plural } from "../units";
 import { buyableNow, vested, vestingSteps, windowCloses } from "../vesting";
 import { ExerciseForm } from "./ExerciseForm";
 import { EmptyState, StatCard, Timeline, type TimelineRow } from "./ui";
@@ -83,9 +83,9 @@ function LeftTop({ grants, leftAt, now, shares }: { grants: GrantWithRecord[]; l
   const lastClose = grants.map((g) => windowCloses(g.box.grant, leftAt)).reduce((a, b) => (b > a ? b : a));
   const sentence =
     close !== null
-      ? `You left on ${formatDate(leftAt)}. You can buy until ${formatDate(close)} (${plural(daysUntil(now, close), "day")} left).`
+      ? `You left on ${formatDate(leftAt)}. You can buy until ${formatDeadline(close)} (${plural(daysUntil(now, close), "day")} left).`
       : now >= lastClose
-        ? `You left on ${formatDate(leftAt)}. The time to buy ended on ${formatDate(lastClose)}.`
+        ? `You left on ${formatDate(leftAt)}. The time to buy ended on ${formatDateTime(lastClose)}.`
         : `You left on ${formatDate(leftAt)}. You have bought everything that vested.`;
   return (
     <>
@@ -168,7 +168,7 @@ function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithR
           ]}
         />
         <Purchases grant={grant} />
-        {open && topClose !== null && closes !== topClose && <p className="muted">This grant can be bought until {formatDate(closes)}.</p>}
+        {open && topClose !== null && closes !== topClose && <p className="muted">This grant can be bought until {formatDeadline(closes)}.</p>}
         {buying ? (
           <ExerciseForm grant={grant} max={buyable} onDone={reload} embedded />
         ) : (
@@ -320,7 +320,7 @@ function Purchases({ grant }: { grant: GrantWithRecord }) {
         <ul className="purchases">
           {list.map((p) => (
             <li key={p.txHash}>
-              <span>{formatDate(p.at)}</span>
+              <span title={`${new Date(Number(p.at)).toLocaleString()} your time`}>{formatDateTime(p.at)}</span>
               <span className="purchase-qty">bought {formatInt(p.quantity)}</span>
               <a href={`https://preprod.cardanoscan.io/transaction/${p.txHash}`} target="_blank" rel="noreferrer">
                 transaction
