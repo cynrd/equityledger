@@ -45,9 +45,10 @@ export function RecordDepartureForm({ ledger, now, onDone }: { ledger: Ledger; n
           </label>
           <p>Last day of work: <strong>today, {formatDate(now)}</strong></p>
           <button type="submit" className="secondary" disabled={busy}>Record departure</button>
-          <TxDialog title="Recording a departure" status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
         </>
       )}
+      {/* outside the list: after the last employee leaves, the list empties but the confirmation stays */}
+      <TxDialog title="Recording a departure" status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} />
     </form>
   );
 }

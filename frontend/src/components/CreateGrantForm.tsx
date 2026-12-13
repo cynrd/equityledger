@@ -95,8 +95,13 @@ function scheduleSentence(f: Fields): string | null {
 }
 
 export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: () => void }) {
-  const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(onDone);
   const [f, setF] = useState<Fields>(EMPTY);
+  // once the grant is confirmed, empty the form, so a second click cannot repeat it
+  // (a failed grant keeps the values, to retry)
+  const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(() => {
+    setF(EMPTY);
+    onDone();
+  });
   const set = (name: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value });
   const sentence = scheduleSentence(f);
 

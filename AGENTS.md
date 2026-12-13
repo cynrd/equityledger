@@ -35,7 +35,6 @@ equityledger/
 ├── frontend/                   # React + Vite web page (`just frontend`), runs against preprod
 ├── docs/                       # design decisions, security review, roadmap, README images
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
-├── spec/                       # Protocol specification (plain Markdown, not executed)
 └── README.md
 ```
 
@@ -71,13 +70,9 @@ Transaction building & submission. It **consumes** `blueprint/plutus.json` and r
 
 A local throwaway chain for development and integration tests. Its `dev` is a **provider** of the `.env` connection vars. Official docs: https://devkit.yaci.xyz
 
-## Specification (`spec/`)
-
-`spec/` holds the protocol's specification as plain Markdown: actors, assets, validators, transactions and invariants. It is the statement of intent the code is reviewed against. **Read the relevant spec before changing a validator or transaction, and update it in the same change.** If the code and the spec disagree, flag it rather than silently picking one.
-
 ## The protocol
 
-EquityLedger: startup stock options that vest by rules. One validator (`on-chain/validators/equity.ak`, parameterised by the company's credential) holds employment records and grants, mints their seals and the SHARE tokens. Design: `docs/design.md`; security review: `docs/security.md`. The scaffold's gift-card example was removed (see git history before 11 Dec). The contracts-library (**beta**, pinned) is used on-chain for `authorization` and the `vesting/linear` formula.
+EquityLedger: startup stock options that vest by rules. One validator (`on-chain/validators/equity.ak`, parameterised by the company's credential) holds employment records and grants, mints their seals and the SHARE tokens. Design (the statement of intent the code is reviewed against; update it in the same change as a validator): `docs/design.md`; security review: `docs/security.md`. The scaffold's gift-card example was removed (see git history before 11 Dec). The contracts-library (**beta**, pinned) is used on-chain for `authorization` and the `vesting/linear` formula.
 
 ## Cardano knowledge: use cardano-dev-skills
 

@@ -43,7 +43,7 @@ function Content({ theme }: { theme: Theme }) {
     );
   }
 
-  if (state.kind === "loading") return <p className="muted" role="status">Loading...</p>;
+  if (state.kind === "loading") return <p className="muted" role="status">Loading<span className="dots" aria-hidden="true" /></p>;
   if (state.kind === "failed") {
     return (
       <EmptyState title="Could not load the grants">

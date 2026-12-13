@@ -32,7 +32,7 @@ flowchart LR
 - **Privacy**: the chain holds wallet keys, never names. The company keeps the names
   (in this version a local file, `frontend/employees.local.json`).
 
-Details: [docs/design.md](docs/design.md) · protocol: [spec/](spec/)
+Details: [docs/design.md](docs/design.md)
 
 Ana's page after leaving: what she can still buy, until when, and each grant as a small calculation.
 
@@ -45,42 +45,41 @@ the transaction ID as proof.
 
 ## Try it on preprod
 
-Deployed on Cardano **preprod**, with a demo company (Acme) and three employees:
+Play both sides with two wallets: a company that grants options, and an employee who leaves and buys
+them. Example values are in italics; use any. Each step with screenshots: [guided tour](docs/tour.md).
+
+**Needs:** [just](https://github.com/casey/just), [Aiken](https://aiken-lang.org), Node.js 20+, a free
+[Demeter](https://demeter.run) preprod key, and [Lace](https://www.lace.io) (any CIP-30 wallet should
+work).
+
+1. `just build`, then `just test` (contract, off-chain, and a local devnet end-to-end run).
+2. In Lace (preprod), create two accounts, *Company* and *Employee*, and fund both from the
+   [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet) (*20 ADA each*).
+3. `cp frontend/.env.example frontend/.env.local`; fill in your Demeter key and the Company address.
+4. `just frontend`, open http://localhost:5173.
+5. **As Company** (connect Lace with the Company account): create a grant for the Employee address (*1,200 options at 1 ADA, starting 6 months
+   ago, a step every 30 days, 12 steps*). Sign two transactions: the employment
+   record, then the grant.
+
+6. **As Company:** record the departure. Vesting stops; the employee has 90 days to buy.
+7. **As Employee** (switch Lace to the Employee account and reload): buy from the grant (*10 options for 10 ADA*); 10 SHARE tokens arrive in the wallet.
+
+8. **As Company** (switch back): the table shows them as bought.
+
+
+### Our test run on preprod
+
+Our demo company, Acme, runs on preprod with three employees. Each company gets its own contract
+address and policy ID from the same code, computed from its key; Acme's are:
 
 | | |
 |---|---|
 | Contract address | `addr_test1wqjn3ml372gz2vf8zfdvfa86qrcsuxfftdes246l98z79ugylnpqu` |
 | Policy ID (seals and SHARE) | `2538eff1f290253127125ac4f4fa00f10e19295b7305575f29c5e2f1` |
 
-The contract is parameterised by the company's key: each company gets its own contract address and
-policy ID from the same audited code, with no extra deployment step. The values above are the demo
-company Acme's.
-
-Needs [just](https://github.com/casey/just), [Aiken](https://aiken-lang.org), Node.js 20+, and a free
-[Demeter](https://demeter.run) key for preprod (Blockfrost-compatible API).
-
-```bash
-just build            # contract, then the TypeScript library
-just test             # contract tests (incl. property tests) + off-chain + local devnet end-to-end
-cp frontend/.env.example frontend/.env.local    # paste your Demeter key into it
-cp frontend/employees.example.json frontend/employees.local.json   # demo names (optional)
-just frontend         # http://localhost:5173, connect a Lace wallet on preprod
-```
-
-A wallet that has no grants sees "No grants yet"; Acme's wallet sees the company view. Tested with
-[Lace](https://www.lace.io); any CIP-30 browser wallet on preprod should work. Tip: buy options from a
-separate wallet that holds only what the purchase needs, not your main one.
+Acme's company view:
 
 ![Acme's company view: every grant grouped by employee, a form to create a grant, and one to record a departure](docs/images/company-view.png)
-
-### Try it as your own company
-
-1. In Lace (set to preprod) make two accounts, *Company* and *Employee*, and get test ADA for both from
-   the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
-2. In `frontend/.env.local`, set `VITE_COMPANY_ADDRESS` to the Company account's address. The page
-   computes your company's own contract from it: nothing to deploy.
-3. `just frontend`. As *Company*: create a grant for the Employee address (a start date in the past, so
-   some options have vested), then record the departure. As *Employee*: buy options.
 
 ## What the contract guarantees, and what it doesn't
 
@@ -89,8 +88,8 @@ nobody can change a grant's terms; only the employee buys, only after leaving an
 never more than vested; the company is paid in full in the same transaction that mints the shares.
 
 **Does not (yet)**: it does not cap the total option pool; a departure recorded by one side alone uses
-today's date (two-signature agreements are on the roadmap); stake rights on the contract's ADA are not
-controlled. Full review with the test for every rule: [docs/security.md](docs/security.md).
+today's date (two-signature agreements are on the roadmap). Technical security review, for reviewers,
+with the test for every rule: [docs/security.md](docs/security.md).
 
 ## Built with
 

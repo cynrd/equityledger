@@ -340,7 +340,7 @@ function Purchases({ grant }: { grant: GrantWithRecord }) {
         {open ? "Hide your purchases" : "Show your purchases"}
       </button>
       {!open ? null : list === null ? (
-        <p className="muted">Loading...</p>
+        <p className="muted">Loading<span className="dots" aria-hidden="true" /></p>
       ) : (
         <ul className="purchases">
           {list.map((p) => (

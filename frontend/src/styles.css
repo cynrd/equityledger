@@ -792,3 +792,29 @@ input:disabled {
 }
 
 
+
+/* "Loading" with three dots that appear one by one (still for people who ask for less motion). */
+.dots {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  animation: dots 1.6s steps(4, jump-none) infinite;
+}
+
+.dots::after {
+  content: "...";
+}
+
+@keyframes dots {
+  to {
+    width: 1.1em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots {
+    width: auto;
+    animation: none;
+  }
+}
