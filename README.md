@@ -34,6 +34,15 @@ flowchart LR
 
 Details: [docs/design.md](docs/design.md) · protocol: [spec/](spec/)
 
+Ana's page after leaving: what she can still buy, until when, and each grant as a small calculation.
+
+![Ana's view: time left to buy, options she can still buy, shares she owns, and her two grants](docs/images/employee-view.png)
+
+Buying is one transaction she signs alone; the page waits until the shares reach her address and gives her
+the transaction ID as proof.
+
+<img src="docs/images/purchase-confirmed.png" width="420" alt="Purchase dialog: four steps done, purchase confirmed, transaction ID with a link to Cardanoscan">
+
 ## Try it on preprod
 
 Deployed on Cardano **preprod**, with a demo company (Acme) and three employees:
@@ -55,6 +64,8 @@ just frontend         # http://localhost:5173, connect a Lace wallet on preprod
 ```
 
 A wallet that has no grants sees "No grants yet"; Acme's wallet sees the company view.
+
+![Acme's company view: every grant grouped by employee, a form to create a grant, and one to record a departure](docs/images/company-view.png)
 
 ## What the contract guarantees, and what it doesn't
 
