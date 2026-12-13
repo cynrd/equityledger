@@ -80,6 +80,11 @@ code {
 /* --- Header ------------------------------------------------------------- */
 
 .header {
+  /* stays at the top while scrolling, so the connected wallet is always visible */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -787,5 +792,9 @@ input:disabled {
 
 .form-error {
   color: var(--error);
+  font-weight: 600;
+}
+
+.form-ok {
   font-weight: 600;
 }

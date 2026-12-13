@@ -162,7 +162,7 @@ function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithR
           lines={[
             { label: "Granted", value: g.total_options, note: `from ${formatDate(g.vesting_start)}` },
             { label: "Vested", value: vestedAtLeft, note: "vesting stopped when you left" },
-            { label: "Bought from it", value: g.exercised },
+            { label: "Bought from it", value: g.exercised, note: g.exercised > 0n ? `you paid ${formatAda(g.exercised * g.exercise_price)} ADA` : undefined },
             {
               label: "Can still buy",
               value: buyable,

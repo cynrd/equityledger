@@ -109,6 +109,15 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
   })();
 
   const uneven = unevenSteps(f.options, f.steps);
+  // shown as soon as options and steps divide evenly, before the rest is filled in
+  const perStep = (() => {
+    try {
+      const n = positiveInt(f.steps, "steps");
+      return `${formatInt(positiveInt(f.options, "options") / n)} options vest at each of the ${formatInt(n)} steps.`;
+    } catch {
+      return null;
+    }
+  })();
 
   // a person with no employment record yet needs two transactions
   const isNew = (() => {
@@ -182,8 +191,10 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
       </div>
       {uneven ? (
         <p className="form-error" aria-live="polite">{uneven}</p>
+      ) : sentence ? (
+        <p className="form-ok" aria-live="polite">{sentence}</p>
       ) : (
-        sentence && <p className="muted" aria-live="polite">{sentence}</p>
+        perStep && <p className="form-ok" aria-live="polite">{perStep}</p>
       )}
       {isNew && (
         <p className="muted">
