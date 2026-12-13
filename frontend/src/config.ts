@@ -35,6 +35,17 @@ export const companyAddress = (): string => required("VITE_COMPANY_ADDRESS");
 export const companyName = (): string => env("VITE_COMPANY_NAME") || "Acme";
 
 /**
+ * The company's policy: days an employee has to buy after leaving. Every new
+ * grant gets this window (the contract stores it in each grant; see
+ * docs/design.md). Default 90.
+ */
+export function exerciseWindowDays(): bigint {
+  const value = env("VITE_EXERCISE_WINDOW_DAYS") || "90";
+  if (!/^\d+$/.test(value) || BigInt(value) === 0n) throw new Error("VITE_EXERCISE_WINDOW_DAYS must be a whole number of days greater than 0");
+  return BigInt(value);
+}
+
+/**
  * DEV ONLY: fake data and a fake wallet picker instead of the chain and Lace.
  * Set VITE_MOCK_DATA=1 in .env.local; ignored in production builds.
  */

@@ -44,6 +44,13 @@ Decisions taken during the hackathon about what the current version does not do 
 
 - Shareholder voting with SHARE tokens, using the ContractsLibrary DAO modules.
 
+## Company policy
+
+- **The window to buy after leaving as a company parameter.** Today each grant stores its own window and
+  the app writes the company's single value into every one. Making it a parameter of the contract (or a
+  ContractsLibrary Settings box the company controls, copied into each grant at creation so later changes
+  never shorten an existing promise) lets the contract itself guarantee one policy for everyone.
+
 ## Performance and hosting
 
 - **Purchase history per grant, not company-wide.** Today each grant card reads the whole SHARE mint

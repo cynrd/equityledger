@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { createGrant, type CreateGrantInput } from "../chain";
-import { companyName } from "../config";
+import { companyName, exerciseWindowDays } from "../config";
 import { keyHashOf } from "../decode";
 import type { Ledger } from "../types";
 import {
@@ -11,6 +11,7 @@ import {
   formatInt,
   formatPeriod,
   MS_PER_DAY,
+  plural,
   positiveInt,
   walletToKeyHash,
 } from "../units";
@@ -29,10 +30,9 @@ type Fields = {
   start: string;
   days: string;
   steps: string;
-  window: string;
 };
 
-const EMPTY: Fields = { employee: "", options: "", price: "", start: "", days: "30", steps: "", window: "" };
+const EMPTY: Fields = { employee: "", options: "", price: "", start: "", days: "30", steps: "" };
 
 /**
  * The contract accepts only equal steps: the options must divide evenly by
@@ -68,7 +68,8 @@ function readInput(f: Fields, ledger: Ledger): CreateGrantInput {
   const hash = walletToKeyHash(f.employee, "Employee wallet ID");
   const schedule = readSchedule(f);
   const exercise_price = adaToLovelace(f.price, "Price per option");
-  const exercise_window = positiveInt(f.window, "Days to buy after leaving") * MS_PER_DAY;
+  // company policy, the same for every grant
+  const exercise_window = exerciseWindowDays() * MS_PER_DAY;
   const employment = ledger.employments.find((r) => keyHashOf(r.employment.employee) === hash) ?? null;
   if (employment && employment.employment.left_at !== null) {
     throw new Error(`This person has left ${companyName()}, so they cannot get a new grant.`);
@@ -184,10 +185,6 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
           <span>Number of steps</span>
           <input required inputMode="numeric" value={f.steps} onChange={set("steps")} />
         </label>
-        <label className="field">
-          <span>Days to buy after leaving</span>
-          <input required inputMode="numeric" value={f.window} onChange={set("window")} />
-        </label>
       </div>
       {uneven ? (
         <p className="form-error" aria-live="polite">{uneven}</p>
@@ -196,6 +193,9 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
       ) : (
         perStep && <p className="form-ok" aria-live="polite">{perStep}</p>
       )}
+      <p className="muted">
+        After leaving, employees have {plural(exerciseWindowDays(), "day")} to buy their vested options ({companyName()} policy, the same for every grant).
+      </p>
       {isNew && (
         <p className="muted">
           {who ?? "This person"} is new: this takes two transactions (the employment record, then the grant). Lace will ask you to approve twice.

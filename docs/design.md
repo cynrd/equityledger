@@ -101,6 +101,14 @@ Vesting steps, departures and deadlines are exact moments that must read the sam
 company and the chain explorer, so the page shows dates and times in UTC. The one moment a person has to
 plan around, the last moment to buy, also shows the device's local time.
 
+## The window to buy is company policy
+
+How long someone has to buy after leaving is a company policy, the same for everyone. The page applies
+one value, `VITE_EXERCISE_WINDOW_DAYS`, to every grant it creates. The contract still stores the window
+in each grant (`exercise_window`), which is harmless while the app always writes the same value, but it
+does not enforce that the values agree. The next version makes it a parameter of the contract (or a
+Settings box from ContractsLibrary), read by every exercise (docs/roadmap.md).
+
 ## No reference script yet
 
 Every transaction that uses the contract carries its compiled code (about 4.4 KB). A reference script
