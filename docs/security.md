@@ -70,3 +70,18 @@ Design B added a box that grants trust for their departure date, so pass 2 attac
 Each defence above was checked by removing it and confirming that its test fails. That check found two gaps:
 - An employee check in Exercise was redundant: creation already links a grant to its own employee's record, and Depart cannot change the employee. Each check hid the other's absence, so it was removed.
 - The original SHARE test passed for the wrong reason, so it was rewritten.
+
+## Security pass 3: the off-chain library and the web page (13 Dec)
+
+The contract did not change after pass 2. This pass looked at what the library and the page add on top.
+
+| Question | Answer |
+|---|---|
+| Can a fake box at the contract address show up as a grant in the page? | No. Anyone can send boxes there, but the page counts only boxes holding a real seal (same rule as `is_sealed`, SHARE never counts) and only grants whose employment record is present (`sealOf`, `buildLedger` in `frontend/src/decode.ts`) |
+| A purchase can pay more than the price | Yes, by design: when quantity x price is below the network's minimum ADA for an output (about 1.18 ADA), the payment is raised to that minimum (`purchasePayment`). The contract requires *at least* the price. The page shows the amount before signing |
+| Who controls the buying window? | It is stored per grant and checked by the contract. The page writes the company's single policy value into every grant, but the contract does not force grants to agree: a company building its own transaction could give one grant a shorter window. The employee sees each grant's terms on chain. Next version: a contract parameter (`docs/roadmap.md`) |
+| Can the page spend more than the user approves? | No. Every transaction is shown by Lace and signed by the user; nothing is sent before that. Cancel stops before sending (`signSubmitConfirm` checks it after signing, before submitting) |
+| Stale wallet data | The page builds from boxes read on the chain, not from the wallet's cached list; a stale view makes the node refuse the transaction, with no fee (`docs/design.md`) |
+| Provider key in the page | `VITE_DEMETER_API_KEY` is compiled into the JavaScript the browser downloads. Fine for a local demo with a free key; a hosted page must call the provider through a server-side proxy that holds the key |
+| Employee names | Never on chain. Read at build time from `frontend/employees.local.json` (git-ignored). A hosted build would include that file in its public JavaScript, so a public site must be built without it (or read names from a backend behind a login) |
+| Which wallet to use | Advice for users: buy options from a separate wallet holding only what the purchase needs, not your main savings wallet |

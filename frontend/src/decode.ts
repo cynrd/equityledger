@@ -13,7 +13,9 @@ import type {
 } from "./types";
 
 /** Token name of the shares minted on exercise: "SHARE" in hex. */
-export const SHARE_NAME_HEX = "5348415245";
+import { SHARE_NAME } from "../../off-chain/src/equity/index";
+
+export const SHARE_NAME_HEX = SHARE_NAME;
 
 // --- Datum decoding -------------------------------------------------------
 // deserializeDatum gives Plutus data as JSON: { constructor, fields } for a

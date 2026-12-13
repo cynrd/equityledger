@@ -63,7 +63,9 @@ cp frontend/employees.example.json frontend/employees.local.json   # demo names 
 just frontend         # http://localhost:5173, connect a Lace wallet on preprod
 ```
 
-A wallet that has no grants sees "No grants yet"; Acme's wallet sees the company view.
+A wallet that has no grants sees "No grants yet"; Acme's wallet sees the company view. Tested with
+[Lace](https://www.lace.io); any CIP-30 browser wallet on preprod should work. Tip: buy options from a
+separate wallet that holds only what the purchase needs, not your main one.
 
 ![Acme's company view: every grant grouped by employee, a form to create a grant, and one to record a departure](docs/images/company-view.png)
 

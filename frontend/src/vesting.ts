@@ -1,29 +1,27 @@
+import { vested as vestedOffChain } from "../../off-chain/src/equity/index";
 import type { Grant } from "./types";
-
-// Mirrors `vested` in on-chain/lib/equityledger/vesting.ak and the library's
-// `linear.vested_quantity`, so the page shows the number the validator checks.
-
-// Aiken's `/` floors toward negative infinity; bigint `/` truncates toward zero.
-const floorDiv = (a: bigint, b: bigint): bigint => {
-  const q = a / b;
-  return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
-};
-
-const vestedQuantity = (total: bigint, start: bigint, end: bigint, now: bigint): bigint => {
-  if (now <= start) return 0n;
-  if (now >= end) return total;
-  return floorDiv(total * (now - start), end - start);
-};
 
 /**
  * Options vested at `now` (POSIX ms), in whole steps. Vesting stops at
- * `leftAt`, the departure date from the employee's employment record.
+ * `leftAt`, the departure date from the employee's employment record. One
+ * formula for the page and the transactions: the off-chain library's, which
+ * mirrors `vested` in on-chain/lib/equityledger/vesting.ak.
  */
 export function vested(grant: Grant, leftAt: bigint | null, now: bigint): bigint {
-  const until = leftAt === null || now < leftAt ? now : leftAt;
-  const stepsDone = floorDiv(until - grant.vesting_start, grant.vesting_period);
-  const lastStep = grant.vesting_start + stepsDone * grant.vesting_period;
-  return vestedQuantity(grant.total_options, grant.vesting_start, grant.vesting_end, lastStep);
+  return vestedOffChain(
+    {
+      employeeKeyHash: "",
+      employmentSeal: grant.employment,
+      totalOptions: grant.total_options,
+      exercisePrice: grant.exercise_price,
+      vestingStart: grant.vesting_start,
+      vestingPeriod: grant.vesting_period,
+      vestingEnd: grant.vesting_end,
+      exerciseWindow: grant.exercise_window,
+    },
+    leftAt ?? undefined,
+    now,
+  );
 }
 
 /** One vesting step: at time `at`, `amount` more options vest. */
