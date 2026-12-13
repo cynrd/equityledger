@@ -3,7 +3,7 @@
 **Startup stock options that vest by rules, not by trust.**
 
 Ana joins a startup and receives a *grant* of 4,800 stock options: the right to buy up to 4,800 of
-the company's shares at a fixed price (1 ADA each). The options *vest* gradually, 100 every month, and
+the company's shares at a fixed price (1 ADA each). The options *vest* gradually, 100 every 30 days, and
 only vested options can be bought. After two years she leaves with 2,400 vested. Today she has to trust
 the company's spreadsheet about that number, and hope it lets her *exercise* them (buy the shares)
 before her deadline.

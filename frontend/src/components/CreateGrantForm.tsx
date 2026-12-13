@@ -11,7 +11,6 @@ import {
   formatInt,
   formatPeriod,
   MS_PER_DAY,
-  MS_PER_MONTH,
   positiveInt,
   walletToKeyHash,
 } from "../units";
@@ -20,19 +19,20 @@ import { MAX_STEPS, vestingSteps } from "../vesting";
 import { directory } from "../directory";
 import { TxDialog } from "./TxDialog";
 
-const STEP_MONTHS = [1, 3, 4] as const;
+/** Step lengths offered, in days (fixed lengths: see formatPeriod). */
+const STEP_DAYS = [30, 90, 120] as const;
 
 type Fields = {
   employee: string;
   options: string;
   price: string;
   start: string;
-  months: string;
+  days: string;
   steps: string;
   window: string;
 };
 
-const EMPTY: Fields = { employee: "", options: "", price: "", start: "", months: "4", steps: "", window: "" };
+const EMPTY: Fields = { employee: "", options: "", price: "", start: "", days: "30", steps: "", window: "" };
 
 /**
  * The contract accepts only equal steps: the options must divide evenly by
@@ -57,7 +57,7 @@ function unevenSteps(options: string, steps: string): string | null {
 function readSchedule(f: Fields) {
   const total_options = positiveInt(f.options, "Options");
   const vesting_start = dateToMs(f.start, "Vesting starts");
-  const vesting_period = positiveInt(f.months, "A step every") * MS_PER_MONTH;
+  const vesting_period = positiveInt(f.days, "A step every") * MS_PER_DAY;
   const steps = positiveInt(f.steps, "Number of steps");
   const uneven = unevenSteps(f.options, f.steps);
   if (uneven) throw new Error(uneven);
@@ -76,7 +76,7 @@ function readInput(f: Fields, ledger: Ledger): CreateGrantInput {
   return { employee: { kind: "VerificationKey", hash }, employment, exercise_price, exercise_window, ...schedule };
 }
 
-/** "100 options vest every 4 months until 1 Jan 2031." */
+/** "100 options vest every 30 days until 26 Nov 2027." */
 function scheduleSentence(f: Fields): string | null {
   let s;
   try {
@@ -174,9 +174,9 @@ export function CreateGrantForm({ ledger, onDone }: { ledger: Ledger; onDone: ()
         </label>
         <label className="field">
           <span>A step every</span>
-          <select value={f.months} onChange={set("months")}>
-            {STEP_MONTHS.map((m) => (
-              <option key={m} value={m}>{m} {m === 1 ? "month" : "months"}</option>
+          <select value={f.days} onChange={set("days")}>
+            {STEP_DAYS.map((d) => (
+              <option key={d} value={d}>{d} days</option>
             ))}
           </select>
         </label>

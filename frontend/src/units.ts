@@ -4,9 +4,6 @@
 import { deserializeAddress } from "@meshsdk/core";
 
 export const MS_PER_DAY = 86_400_000n;
-// On-chain periods have a fixed length and calendar months do not, so a month
-// is counted as 30 days.
-export const MS_PER_MONTH = 30n * MS_PER_DAY;
 
 const LOVELACE_PER_ADA = 1_000_000n;
 
@@ -109,9 +106,12 @@ export function daysUntil(from: bigint, to: bigint): bigint {
   return (to - from + MS_PER_DAY - 1n) / MS_PER_DAY;
 }
 
-/** A vesting period in words: "4 months", "1 month", or days when not whole months. */
+/**
+ * A vesting period in words: "30 days". Always days, never months: on-chain
+ * periods have a fixed length and calendar months do not, so "12 monthly
+ * steps" would end a few days before the date a person expects.
+ */
 export function formatPeriod(ms: bigint): string {
-  if (ms % MS_PER_MONTH === 0n) return plural(ms / MS_PER_MONTH, "month");
   return plural(ms / MS_PER_DAY, "day");
 }
 

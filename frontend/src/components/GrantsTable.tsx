@@ -4,13 +4,24 @@ import { daysUntil, formatDate, formatInt, plural } from "../units";
 import { vested, windowCloses } from "../vesting";
 import { Person } from "./Person";
 
-/** "Employed · vesting" / "Left · N days to buy" / "Left · window closed". */
-function Status({ grant, now }: { grant: GrantWithRecord; now: bigint }) {
-  const leftAt = grant.record.employment.left_at;
+/**
+ * One person's status: "Employed · vesting", "Left · N days to buy" (the first
+ * window still open), or once every window has closed, how many vested
+ * options expired unbought ("Left · 2,175 expired") and are free again.
+ */
+function Status({ grants, now }: { grants: GrantWithRecord[]; now: bigint }) {
+  const leftAt = grants[0].record.employment.left_at;
   if (leftAt === null || leftAt > now) return <span className="chip ok">Employed · vesting</span>;
-  const closes = windowCloses(grant.box.grant, leftAt);
-  if (now < closes) return <span className="chip warn">Left · {plural(daysUntil(now, closes), "day")} to buy</span>;
-  return <span className="chip">Left · window closed</span>;
+  const open = grants.map((g) => windowCloses(g.box.grant, leftAt)).filter((c) => now < c);
+  if (open.length > 0) {
+    const first = open.reduce((a, b) => (b < a ? b : a));
+    return <span className="chip warn">Left · {plural(daysUntil(now, first), "day")} to buy</span>;
+  }
+  const expired = grants.reduce((sum, g) => {
+    const left = vested(g.box.grant, leftAt, leftAt) - g.box.grant.exercised;
+    return sum + (left > 0n ? left : 0n);
+  }, 0n);
+  return <span className="chip">{expired > 0n ? `Left · ${formatInt(expired)} expired` : "Left · all bought"}</span>;
 }
 
 /** "Dec 2024". */
@@ -64,7 +75,7 @@ export function GrantsTable({ grants, now }: { grants: GrantWithRecord[]; now: b
                   <td>{formatInt(grant.exercised)}</td>
                   {i === 0 && (
                     <td rowSpan={list.length}>
-                      <Status grant={g} now={now} />
+                      <Status grants={list} now={now} />
                     </td>
                   )}
                 </tr>

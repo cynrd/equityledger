@@ -95,7 +95,16 @@ function LeftTop({ grants, leftAt, now, shares }: { grants: GrantWithRecord[]; l
         ) : (
           <StatCard label="Time left to buy" value="Nothing left" small note="you have bought everything that vested" />
         )}
-        <StatCard label="You can still buy" value={plural(buyable, "option")} note={buyable > 0n ? priceNote(grants, leftAt, now) : undefined} />
+        {buyable > 0n ? (
+          <StatCard label="You can still buy" value={plural(buyable, "option")} note={priceNote(grants, leftAt, now)} />
+        ) : (
+          <StatCard
+            label="You can still buy"
+            value="None"
+            small
+            note={now >= lastClose ? "the time to buy has ended" : "you have bought everything that vested"}
+          />
+        )}
         <SharesCard shares={shares} />
       </div>
     </>
@@ -150,6 +159,7 @@ function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithR
   const buyable = buyableNow(g, leftAt, now);
   const closes = windowCloses(g, leftAt);
   const open = now < closes;
+  const expired = vestedAtLeft > g.exercised ? vestedAtLeft - g.exercised : 0n;
   const steps = vestingSteps(g).filter((s) => s.at <= leftAt && s.amount > 0n);
   // the buy form opens under the calculation; it stays open after a purchase,
   // so its dialog is not taken away before the user closes it
@@ -163,12 +173,20 @@ function LeftGrant({ grant, leftAt, now, reload, topClose }: { grant: GrantWithR
             { label: "Granted", value: g.total_options, note: `from ${formatDate(g.vesting_start)}` },
             { label: "Vested", value: vestedAtLeft, note: "vesting stopped when you left" },
             { label: "Bought from it", value: g.exercised, note: g.exercised > 0n ? `you paid ${formatAda(g.exercised * g.exercise_price)} ADA` : undefined },
-            {
-              label: "Can still buy",
-              value: buyable,
-              total: true,
-              note: buyable > 0n ? `at ${formatAda(g.exercise_price)} ADA each` : undefined,
-            },
+            open
+              ? {
+                  label: "Can still buy",
+                  value: buyable,
+                  total: true,
+                  note: buyable > 0n ? `at ${formatAda(g.exercise_price)} ADA each` : "you bought everything that vested",
+                }
+              : {
+                  // the window closed: what vested but was not bought is gone
+                  label: "Expired, not bought",
+                  value: expired,
+                  total: true,
+                  note: `the time to buy ended on ${formatDateTime(closes)}`,
+                },
           ]}
         />
         <Purchases grant={grant} />
@@ -231,7 +249,7 @@ function StepsTimeline({ steps, period, after }: { steps: VestStep[]; period: bi
   const min = amounts.reduce((a, b) => (b < a ? b : a));
   const max = amounts.reduce((a, b) => (b > a ? b : a));
   const per = min === max ? `+${formatInt(min)}` : `+${formatInt(min)} to +${formatInt(max)}`;
-  const every = formatPeriod(period).replace(/^1 /, "");
+  const every = formatPeriod(period);
 
   // steps by calendar year (UTC, like the dates shown)
   const years = new Map<number, VestStep[]>();

@@ -48,7 +48,8 @@ ignored, and a SHARE token does not count as a seal.
 A grant vests the same number of options at every step: the options must divide evenly by the number
 of steps (checked at creation; the page checks it too, before sending). The contract then computes
 "vested at time t" with the ContractsLibrary linear formula in whole steps, which leaves no rounding to
-argue about, and the schedule is easy to explain ("100 every month").
+argue about, and the schedule is easy to explain ("100 every 30 days"). Steps are counted in days, not calendar
+months: an on-chain period has a fixed length, so "monthly" steps would drift from calendar dates.
 
 ## A purchase is one atomic swap
 
