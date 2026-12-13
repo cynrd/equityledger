@@ -30,7 +30,7 @@ function clamp(text: string, max: bigint): bigint {
   return n < 1n ? 1n : n > max ? max : n;
 }
 
-/** The connected wallet's ADA in lovelace, or null while unknown (or in mock mode). */
+/** The connected wallet's ADA in lovelace, or null while unknown. */
 function useWalletLovelace(): { lovelace: bigint | null; checking: boolean } {
   const session = useSession();
   const wallet = session.kind === "connected" ? session.wallet : null;

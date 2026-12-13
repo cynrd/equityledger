@@ -1,30 +1,16 @@
-// Who is connected, and the data the page shows. In dev mock mode (see
-// config.ts `mockData`) both come from mock.ts instead of Lace and the chain.
+// Who is connected, and the data the page shows.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useWallet } from "@meshsdk/react";
 
 import { loadLedger, sharesOf, type Wallet } from "./chain";
 import { companyKeyHash, MissingSetting } from "./config";
-import { MOCK_COMPANY_KEY, MOCK_EMPTY_LEDGER, MOCK_LEDGER, MOCK_SHARES, MOCK_WALLETS, type MockWallet } from "./mock";
 import type { Ledger } from "./types";
 
 export type Session =
   | { kind: "disconnected" }
-  /** `wallet` is null only in mock mode. `keyHash` is null for a script address. */
+  /** `keyHash` is null for a script address; `wallet` is null until the wallet has answered. */
   | { kind: "connected"; role: "company" | "employee"; keyHash: string | null; wallet: Wallet | null };
-
-type MockState = { wallet: MockWallet; setWallet: (w: MockWallet) => void };
-const MockContext = createContext<MockState | null>(null);
-
-/** DEV ONLY: holds which fake wallet is "connected". `?wallet=ana` picks one on load. */
-export function MockSessionProvider({ children }: { children: ReactNode }) {
-  const initial = new URLSearchParams(location.search).get("wallet");
-  const [wallet, setWallet] = useState<MockWallet>(initial && initial in MOCK_WALLETS ? (initial as MockWallet) : "none");
-  return <MockContext.Provider value={{ wallet, setWallet }}>{children}</MockContext.Provider>;
-}
-
-export const useMockWallet = () => useContext(MockContext);
 
 /**
  * The payment key hash of a hex address (CIP-30 returns addresses as hex), or
@@ -67,7 +53,6 @@ function useWalletKeyHash(connected: boolean, name: string | undefined): string 
 
 /** Works the session out: once per page, in SessionProvider. */
 function useSessionState(): Session {
-  const mock = useContext(MockContext);
   const { connected, wallet, name } = useWallet();
   const walletKeyHash = useWalletKeyHash(connected, name);
   // Transactions need the wallet's name (for its CIP-30 connection) and its key.
@@ -77,17 +62,11 @@ function useSessionState(): Session {
     [wallet, name, walletKeyHash],
   );
 
-  if (mock) {
-    const { keyHash } = MOCK_WALLETS[mock.wallet];
-    if (!keyHash) return { kind: "disconnected" };
-    return { kind: "connected", role: keyHash === MOCK_COMPANY_KEY ? "company" : "employee", keyHash, wallet: null };
-  }
-
   // still asking the wallet: show "not connected" for that moment
   if (!connected || walletKeyHash === undefined) return { kind: "disconnected" };
   const keyHash = walletKeyHash;
   const company = companyKeyHash();
-  if (!company) console.info("EquityLedger: VITE_COMPANY_KEY_HASH is not set, so every wallet sees the employee view");
+  if (!company) console.info("EquityLedger: VITE_COMPANY_ADDRESS is not set, so every wallet sees the employee view");
   return { kind: "connected", role: company && keyHash === company ? "company" : "employee", keyHash, wallet: txWallet };
 }
 
@@ -118,13 +97,11 @@ export type LedgerState =
 
 /** All grants and records, loaded once and again on `reload()`. */
 export function useLedger(): { state: LedgerState; reload: () => void; round: number } {
-  const mock = useContext(MockContext);
   const [state, setState] = useState<LedgerState>({ kind: "loading" });
   const [round, setRound] = useState(0);
   const reload = useCallback(() => setRound((r) => r + 1), []);
 
   useEffect(() => {
-    if (mock) return;
     let current = true;
     // a reload keeps showing the current data (and any confirmation panel) until the new data arrives
     setState((s) => (s.kind === "ready" ? s : { kind: "loading" }));
@@ -133,9 +110,9 @@ export function useLedger(): { state: LedgerState; reload: () => void; round: nu
       .catch((e: unknown) => {
         if (!current) return;
         if (e instanceof MissingSetting) {
-          // Before deployment there is no contract address: nothing to show yet.
+          // No company configured yet: nothing to show.
           console.warn(`EquityLedger: ${e.message}`);
-          setState({ kind: "ready", ledger: MOCK_EMPTY_LEDGER });
+          setState({ kind: "ready", ledger: { employments: [], grants: [] } });
         } else {
           console.error("EquityLedger: could not load the grants", e);
           setState({ kind: "failed" });
@@ -144,30 +121,27 @@ export function useLedger(): { state: LedgerState; reload: () => void; round: nu
     return () => {
       current = false;
     };
-  }, [mock, round]);
+  }, [round]);
 
-  if (mock) return { state: { kind: "ready", ledger: mock.wallet === "companyEmpty" ? MOCK_EMPTY_LEDGER : MOCK_LEDGER }, reload, round };
   return { state, reload, round };
 }
 
 /** SHARE tokens in the connected wallet, or null while unknown. Read again on each ledger `round`. */
 export function useShares(session: Session, round: number): bigint | null {
-  const mock = useContext(MockContext);
   const [shares, setShares] = useState<bigint | null>(null);
-  const wallet = session.kind === "connected" ? session.wallet : null;
+  const keyHash = session.kind === "connected" ? session.keyHash : null;
 
   useEffect(() => {
-    if (mock || !wallet) return;
+    if (!keyHash) return;
     let current = true;
     // read from the chain, which is up to date as soon as a transaction is confirmed
-    sharesOf(wallet)
+    sharesOf(keyHash)
       .then((n) => current && setShares(n))
       .catch((e: unknown) => console.warn("EquityLedger: could not read the wallet's shares", e));
     return () => {
       current = false;
     };
-  }, [mock, wallet, round]);
+  }, [keyHash, round]);
 
-  if (mock) return MOCK_SHARES[mock.wallet] ?? 0n;
   return shares;
 }

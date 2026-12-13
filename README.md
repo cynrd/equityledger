@@ -52,6 +52,10 @@ Deployed on Cardano **preprod**, with a demo company (Acme) and three employees:
 | Contract address | `addr_test1wqjn3ml372gz2vf8zfdvfa86qrcsuxfftdes246l98z79ugylnpqu` |
 | Policy ID (seals and SHARE) | `2538eff1f290253127125ac4f4fa00f10e19295b7305575f29c5e2f1` |
 
+The contract is parameterised by the company's key: each company gets its own contract address and
+policy ID from the same audited code, with no extra deployment step. The values above are the demo
+company Acme's.
+
 Needs [just](https://github.com/casey/just), [Aiken](https://aiken-lang.org), Node.js 20+, and a free
 [Demeter](https://demeter.run) key for preprod (Blockfrost-compatible API).
 
@@ -68,6 +72,15 @@ A wallet that has no grants sees "No grants yet"; Acme's wallet sees the company
 separate wallet that holds only what the purchase needs, not your main one.
 
 ![Acme's company view: every grant grouped by employee, a form to create a grant, and one to record a departure](docs/images/company-view.png)
+
+### Try it as your own company
+
+1. In Lace (set to preprod) make two accounts, *Company* and *Employee*, and get test ADA for both from
+   the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+2. In `frontend/.env.local`, set `VITE_COMPANY_ADDRESS` to the Company account's address. The page
+   computes your company's own contract from it: nothing to deploy.
+3. `just frontend`. As *Company*: create a grant for the Employee address (a start date in the past, so
+   some options have vested), then record the departure. As *Employee*: buy options.
 
 ## What the contract guarantees, and what it doesn't
 

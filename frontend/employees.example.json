@@ -1,4 +1,5 @@
 [
-  { "name": "Ana (demo)", "wallet": "addr_test1qz958fsa46z6kg6rwys0w2xaz6zhtd4pgwfssa6sxxr8zy3u23udj7eyng9aj0yclq00z3v9w8fm4yzdjacjyyggs3aszndehn" },
-  { "name": "Bruno (demo)", "wallet": "addr_test1qrqdtn8p0qrl3lpknstukc0rdjzxvzzvy7x8x24hm94j7cqch2v2wlmu5j9g98c24hj72942j2nh5kfc796nt0z2wmwqn6tn4m" }
+  {"name": "Ana (demo)", "wallet": "addr_test1qz958fsa46z6kg6rwys0w2xaz6zhtd4pgwfssa6sxxr8zy3u23udj7eyng9aj0yclq00z3v9w8fm4yzdjacjyyggs3aszndehn"},
+  {"name": "Bruno (demo)", "wallet": "addr_test1qrqdtn8p0qrl3lpknstukc0rdjzxvzzvy7x8x24hm94j7cqch2v2wlmu5j9g98c24hj72942j2nh5kfc796nt0z2wmwqn6tn4m"},
+  {"name": "Carla (demo)", "wallet": "addr_test1qrce2r06trx45d3xk9a77hwzk83h4m5r4smh9spkdqm9uzp9tuk29p28gec37f75jpf44q8gpnt0cp5dk9pxtc22ge5s06ny5d"}
 ]

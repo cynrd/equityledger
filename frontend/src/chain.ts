@@ -71,7 +71,7 @@ type RawGet = { get(path: string): Promise<unknown> };
  * wallet itself shows new tokens only after its next sync): every address
  * holding SHARE, summed over those whose payment key is the wallet's.
  */
-export async function sharesOf(wallet: Wallet): Promise<bigint> {
+export async function sharesOf(keyHash: string): Promise<bigint> {
   const unit = policyId() + SHARE_NAME_HEX;
   const raw = getProvider() as unknown as RawGet;
   let total = 0n;
@@ -83,7 +83,7 @@ export async function sharesOf(wallet: Wallet): Promise<bigint> {
     })) as { address: string; quantity: string }[];
     for (const h of holders) {
       try {
-        if (deserializeAddress(h.address).pubKeyHash === wallet.keyHash) total += BigInt(h.quantity);
+        if (deserializeAddress(h.address).pubKeyHash === keyHash) total += BigInt(h.quantity);
       } catch {
         // not a key address
       }
@@ -202,10 +202,10 @@ async function payer(wallet: Wallet) {
 
 const newBuilder = () => new TxBuilder({ network: "preprod", provider: getProvider() });
 
-/** The company's key hash, which makes the contract Acme's. */
+/** The company's key hash: the contract's parameter, so each company has its own contract. */
 function company(): string {
   const key = companyKeyHash();
-  if (!key) throw new Error("VITE_COMPANY_KEY_HASH is not set: see frontend/README.md");
+  if (!key) throw new Error("VITE_COMPANY_ADDRESS is not set: see frontend/README.md");
   return key;
 }
 

@@ -113,13 +113,6 @@ code {
   align-items: center;
 }
 
-.mock-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  padding: 16px 32px 0;
-}
 
 /* --- Layout -------------------------------------------------------------- */
 
@@ -436,7 +429,6 @@ button.pill[aria-pressed="true"] {
 
 @media (max-width: 600px) {
   .header,
-  .mock-bar,
   main {
     padding-left: 16px;
     padding-right: 16px;
@@ -798,3 +790,5 @@ input:disabled {
 .form-ok {
   font-weight: 600;
 }
+
+

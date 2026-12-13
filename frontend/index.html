@@ -10,9 +10,22 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
       rel="stylesheet"
     />
+    <!-- Shown until the app has loaded (the first load of the dev server takes a few seconds). -->
+    <style>
+      html { background: #0f1115; }
+      .boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+              justify-content: center; gap: 8px; font-family: Inter, system-ui, sans-serif; }
+      .boot-name { color: #e8eaef; font: 600 22px "Space Grotesk", Inter, sans-serif; }
+      .boot-text { color: #a4abb8; font-size: 14px; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <span class="boot-name">EquityLedger</span>
+        <span class="boot-text">Loading...</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

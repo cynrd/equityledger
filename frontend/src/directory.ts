@@ -8,6 +8,8 @@ import { walletToKeyHash } from "./units";
 export interface EmployeeDirectory {
   /** The name for a payment key hash (lowercase hex), or null when unknown. */
   nameOf(keyHash: string): string | null;
+  /** Everyone in the directory, in file order. */
+  people(): { name: string; keyHash: string }[];
 }
 
 /** One line of the directory file: a name and the person's wallet (an address or a key hash). */
@@ -30,10 +32,16 @@ export function fileDirectory(entries: unknown): EmployeeDirectory {
       console.warn("EquityLedger: skipped a line of employees.local.json", e, err);
     }
   }
-  return { nameOf: (keyHash) => names.get(keyHash.toLowerCase()) ?? null };
+  return {
+    nameOf: (keyHash) => names.get(keyHash.toLowerCase()) ?? null,
+    people: () => [...names].map(([keyHash, name]) => ({ name, keyHash })),
+  };
 }
 
-// The file is optional: the glob finds it, or nothing, at build time.
-const found = import.meta.glob<unknown>("../employees.local.json", { eager: true, import: "default" });
+// The company's own file when present (local use), otherwise the public demo
+// people of employees.example.json. A hosted build has only the demo file,
+// so no real names reach the public JavaScript (docs/security.md).
+const local = import.meta.glob<unknown>("../employees.local.json", { eager: true, import: "default" });
+const demo = import.meta.glob<unknown>("../employees.example.json", { eager: true, import: "default" });
 
-export const directory: EmployeeDirectory = fileDirectory(Object.values(found)[0]);
+export const directory: EmployeeDirectory = fileDirectory(Object.values(local)[0] ?? Object.values(demo)[0]);

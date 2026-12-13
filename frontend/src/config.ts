@@ -1,5 +1,8 @@
 // Settings read from frontend/.env.local at build time (see .env.example).
 
+import { addressFor } from "../../off-chain/src/equity/index";
+import { walletToKeyHash } from "./units";
+
 const NETWORK = "preprod";
 
 const env = (name: string): string => (import.meta.env[name] ?? "").trim();
@@ -22,17 +25,35 @@ function required(name: string): string {
 export const demeterUrl = (): string =>
   `https://${required("VITE_DEMETER_API_KEY")}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`;
 
-/** The contract address. Only known after deployment. */
-export const grantsAddress = (): string => required("VITE_GRANTS_ADDRESS");
-
-/** Payment key hash of the company's wallet; that wallet sees the company view. */
-export const companyKeyHash = (): string | null => env("VITE_COMPANY_KEY_HASH").toLowerCase() || null;
-
-/** The company wallet's address (addr_test1...): where option purchases are paid. */
+/**
+ * The company wallet's address (addr_test1...): the one setting that says
+ * which company this page is for. Purchases are paid to it; the key and the
+ * contract address follow from it.
+ */
 export const companyAddress = (): string => required("VITE_COMPANY_ADDRESS");
 
+/** Payment key hash of the company's wallet (from its address); that wallet sees the company view. */
+export function companyKeyHash(): string | null {
+  try {
+    return walletToKeyHash(companyAddress(), "VITE_COMPANY_ADDRESS");
+  } catch (e) {
+    console.warn("EquityLedger: no company key from VITE_COMPANY_ADDRESS", e);
+    return null;
+  }
+}
+
+/**
+ * The company's contract address: the validator applied to the company's key
+ * (same code as the transactions), so a new company needs no deployment step.
+ */
+export function grantsAddress(): string {
+  const key = companyKeyHash();
+  if (!key) throw new MissingSetting("VITE_COMPANY_ADDRESS");
+  return addressFor(key, 0);
+}
+
 /** The company's name as shown in sentences ("Your options at Acme"). */
-export const companyName = (): string => env("VITE_COMPANY_NAME") || "Acme";
+export const companyName = (): string => env("VITE_COMPANY_NAME") || "the company";
 
 /**
  * The company's policy: days an employee has to buy after leaving. Every new
@@ -45,8 +66,3 @@ export function exerciseWindowDays(): bigint {
   return BigInt(value);
 }
 
-/**
- * DEV ONLY: fake data and a fake wallet picker instead of the chain and Lace.
- * Set VITE_MOCK_DATA=1 in .env.local; ignored in production builds.
- */
-export const mockData = (): boolean => import.meta.env.DEV && env("VITE_MOCK_DATA") === "1";

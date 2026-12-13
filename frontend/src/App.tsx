@@ -3,17 +3,12 @@ import { useEffect, useState } from "react";
 import { CompanyView } from "./components/CompanyView";
 import { EmployeeView } from "./components/EmployeeView";
 import { ConnectButton, Header, type Theme } from "./components/Header";
-import { MockBar } from "./components/MockBar";
 import { EmptyState } from "./components/ui";
-import { companyName, mockData } from "./config";
+import { companyName } from "./config";
 import { useLedger, useSession, useShares } from "./session";
 
-// Dark by default. In dev mock mode `?theme=light` starts in light mode (for screenshots).
-const initialTheme = (): Theme =>
-  mockData() && new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";
-
 export function App() {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -21,7 +16,6 @@ export function App() {
   return (
     <>
       <Header theme={theme} onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")} />
-      <MockBar />
       <main>
         <Content theme={theme} />
       </main>

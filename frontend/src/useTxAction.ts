@@ -43,8 +43,7 @@ export function useTxAction(onConfirmed?: () => void) {
 
   const connectedWallet = (): Wallet => {
     if (session.kind !== "connected") throw new Error("Connect your wallet first.");
-    // Dev mock mode has no real wallet: never send anything.
-    if (!session.wallet) throw new Error("Mock data: nothing was sent.");
+    if (!session.wallet) throw new Error("Connect your wallet first.");
     return session.wallet;
   };
 

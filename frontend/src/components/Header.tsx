@@ -1,12 +1,9 @@
 import { CardanoWallet } from "@meshsdk/react";
 
-import { MOCK_WALLETS } from "../mock";
-import { useMockWallet } from "../session";
 
 export type Theme = "dark" | "light";
 
 export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
-  const mock = useMockWallet();
   return (
     <header className="header">
       <div className="brand">
@@ -18,9 +15,7 @@ export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
         <button type="button" className="secondary" onClick={onToggleTheme}>
           {theme === "dark" ? "Light mode" : "Dark mode"}
         </button>
-        {mock
-          ? <span className="chip">Mock wallet: {MOCK_WALLETS[mock.wallet].label}</span>
-          : <ConnectButton theme={theme} />}
+        <ConnectButton theme={theme} />
       </div>
     </header>
   );
