@@ -6,7 +6,7 @@ import "@meshsdk/react/styles.css";
 import "./styles.css";
 import { App } from "./App";
 import { mockData } from "./config";
-import { MockSessionProvider } from "./session";
+import { MockSessionProvider, SessionProvider } from "./session";
 
 // DEV ONLY: with VITE_MOCK_DATA=1, fake wallets and data replace Lace and the chain.
 const Session = ({ children }: { children: ReactNode }) =>
@@ -16,7 +16,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MeshProvider>
       <Session>
-        <App />
+        <SessionProvider>
+          <App />
+        </SessionProvider>
       </Session>
     </MeshProvider>
   </StrictMode>,

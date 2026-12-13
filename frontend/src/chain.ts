@@ -112,6 +112,25 @@ export async function sharesDelivered(txHash: TxHash, keyHash: string): Promise<
     .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
 }
 
+let perByte: Promise<number> | null = null;
+
+/** The network's coinsPerUtxoSize (min-ADA per byte), read once per page load. */
+export function coinsPerUtxoSize(): Promise<number> {
+  perByte ??= getProvider()
+    .fetchProtocolParameters(Number.NaN)
+    .then((p) => p.coinsPerUtxoSize)
+    .catch((e: unknown) => {
+      perByte = null; // try again next time
+      throw e;
+    });
+  return perByte;
+}
+
+/** What buying `quantity` from `grant` pays the company: the same rule the transaction uses. */
+export function paymentFor(grant: GrantWithRecord, quantity: bigint, perByteValue: number): bigint {
+  return equity.purchasePayment(quantity, grant.box.grant.exercise_price, companyAddress(), grant.box.ref, perByteValue);
+}
+
 /** One purchase from a grant: when (block time, POSIX ms), how many, and the proof. */
 export type Purchase = { at: bigint; quantity: bigint; txHash: TxHash };
 

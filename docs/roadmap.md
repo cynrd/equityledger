@@ -55,5 +55,3 @@ Decisions taken during the hackathon about what the current version does not do 
   the provider key would live, so a public page does not expose it.
 - **Reference script.** Publish the validator once and point transactions to it, instead of carrying
   its code in every transaction (smaller transactions, lower fees).
-- **Exercise payment at least the minimum ADA.** A purchase whose price is under about 1 ADA needs its
-  payment output rounded up (the contract accepts paying at least the price).

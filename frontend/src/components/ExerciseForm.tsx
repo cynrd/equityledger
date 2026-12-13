@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { exercise, sharesDelivered } from "../chain";
+import { coinsPerUtxoSize, exercise, paymentFor, sharesDelivered } from "../chain";
 import { companyName } from "../config";
 import { useSession } from "../session";
 import type { GrantWithRecord } from "../types";
@@ -31,7 +31,7 @@ function clamp(text: string, max: bigint): bigint {
 }
 
 /** The connected wallet's ADA in lovelace, or null while unknown (or in mock mode). */
-function useWalletLovelace(): bigint | null {
+function useWalletLovelace(): { lovelace: bigint | null; checking: boolean } {
   const session = useSession();
   const wallet = session.kind === "connected" ? session.wallet : null;
   const [lovelace, setLovelace] = useState<bigint | null>(null);
@@ -50,7 +50,7 @@ function useWalletLovelace(): bigint | null {
       current = false;
     };
   }, [wallet]);
-  return lovelace;
+  return { lovelace, checking: wallet !== null && lovelace === null };
 }
 
 /**
@@ -60,7 +60,15 @@ function useWalletLovelace(): bigint | null {
 export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: GrantWithRecord; max: bigint; onDone: () => void; embedded?: boolean }) {
   const { status, lastStage, submit, close, cancel, cancellable, busy } = useTxAction(onDone);
   const price = grant.box.grant.exercise_price;
-  const lovelace = useWalletLovelace();
+  const { lovelace, checking } = useWalletLovelace();
+  // min-ADA per byte, to show the same payment the transaction will make
+  const [perByte, setPerByte] = useState<number | null>(null);
+  useEffect(() => {
+    coinsPerUtxoSize()
+      .then(setPerByte)
+      .catch((e: unknown) => console.warn("EquityLedger: could not read the network parameters", e));
+  }, []);
+  const payFor = (k: bigint) => (perByte === null ? k * price : paymentFor(grant, k, perByte));
 
   // what the wallet can pay for (unknown balance: no limit from it)
   const affordable =
@@ -100,7 +108,7 @@ export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: 
       () => ({
         title: "Purchase confirmed",
         message:
-          `You bought ${plural(n, "option")} for ${formatAda(n * price)} ADA on ${formatDateTime(BigInt(Date.now()))}. ` +
+          `You bought ${plural(n, "option")} for ${formatAda(payFor(n))} ADA on ${formatDateTime(BigInt(Date.now()))}. ` +
           `The ${plural(n, "SHARE token")} reached your wallet's address on the chain; Lace may take a minute to show them.`,
       }),
     );
@@ -136,6 +144,7 @@ export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: 
             />
           </div>
           {nothingLeft && <p className="muted">Nothing left to buy from this grant.</p>}
+          {!nothingLeft && checking && <p className="muted">Checking your wallet's balance...</p>}
           {!nothingLeft && lovelace !== null && (
             <p className="muted">
               Your wallet has {formatAda(lovelace, "down")} ADA:{" "}
@@ -146,15 +155,17 @@ export function ExerciseForm({ grant, max, onDone, embedded = false }: { grant: 
           )}
         </div>
         <p className="buy-summary">
-          You pay <strong>{formatAda(q * price)} ADA</strong> to {companyName()} and
+          You pay <strong>{formatAda(payFor(q))} ADA</strong> to {companyName()} and
           receive <strong>{plural(q, "share")}</strong>, in one transaction.
+          {payFor(q) > q * price &&
+            ` The price is ${formatAda(q * price)} ADA; a payment must hold at least ${formatAda(payFor(q))} ADA (the network's minimum), so that is what you pay.`}
         </p>
-        <button type="submit" className="primary" disabled={!canBuy || busy}>
+        <button type="submit" className="primary" disabled={!canBuy || busy || checking}>
           Buy {plural(q, "option")}
         </button>
       </form>
       <p className="muted">Lace will ask you to sign. Nobody at {companyName()} has to approve it.</p>
-      <TxDialog title={`Buying ${plural(q, "option")} for ${formatAda(q * price)} ADA`} status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} steps={BUY_STEPS} />
+      <TxDialog title={`Buying ${plural(q, "option")} for ${formatAda(payFor(q))} ADA`} status={status} lastStage={lastStage} onClose={close} onCancel={cancel} cancellable={cancellable} steps={BUY_STEPS} />
     </>
   );
   // plain JSX, not a wrapper component made here: that would rebuild the form on every keystroke

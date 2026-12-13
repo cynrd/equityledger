@@ -65,7 +65,8 @@ function useWalletKeyHash(connected: boolean, name: string | undefined): string 
   return keyHash;
 }
 
-export function useSession(): Session {
+/** Works the session out: once per page, in SessionProvider. */
+function useSessionState(): Session {
   const mock = useContext(MockContext);
   const { connected, wallet, name } = useWallet();
   const walletKeyHash = useWalletKeyHash(connected, name);
@@ -88,6 +89,25 @@ export function useSession(): Session {
   const company = companyKeyHash();
   if (!company) console.info("EquityLedger: VITE_COMPANY_KEY_HASH is not set, so every wallet sees the employee view");
   return { kind: "connected", role: company && keyHash === company ? "company" : "employee", keyHash, wallet: txWallet };
+}
+
+const SessionContext = createContext<Session | null>(null);
+
+/**
+ * Asks the wallet who is connected once for the whole page and shares the
+ * answer. Before, every part asked on its own, so a buy form opened later
+ * thought no wallet was connected until Lace answered it again.
+ */
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const session = useSessionState();
+  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
+}
+
+/** Who is connected (from SessionProvider). */
+export function useSession(): Session {
+  const session = useContext(SessionContext);
+  if (session === null) throw new Error("useSession needs SessionProvider around the app");
+  return session;
 }
 
 export type LedgerState =

@@ -2,6 +2,7 @@
 // on-chain/lib/equityledger/create.ak, depart.ak, exercise.ak.
 
 import {
+  getOutputMinLovelace,
   guard,
   mConStr0,
   mint,
@@ -177,6 +178,36 @@ export async function recordDeparture(
   );
 }
 
+/** The grant box a payment names: its datum, so one payment counts for one grant only. */
+const paymentDatum = (grantRef: { txHash: string; outputIndex: number }) =>
+  mConStr0([grantRef.txHash, grantRef.outputIndex]);
+
+/**
+ * What a purchase pays the company, in lovelace: the price (quantity x price
+ * per option), raised to the least ADA the network requires in that payment
+ * output when the price is smaller (min-ADA: (160 + the output's size in bytes)
+ * x the coinsPerUtxoSize protocol parameter, about 1.18 ADA here). The contract
+ * requires at least the price, so the few extra lovelace are allowed.
+ */
+export function purchasePayment(
+  quantity: bigint,
+  pricePerOption: bigint,
+  companyAddress: string,
+  grantRef: { txHash: string; outputIndex: number },
+  coinsPerUtxoSize: number,
+): bigint {
+  const price = quantity * pricePerOption;
+  const minimum = getOutputMinLovelace(
+    {
+      address: companyAddress,
+      amount: [{ unit: "lovelace", quantity: price.toString() }],
+      datum: { type: "Inline", data: { type: "Mesh", content: paymentDatum(grantRef) } },
+    },
+    coinsPerUtxoSize,
+  );
+  return price > minimum ? price : minimum;
+}
+
 /** Build the transaction where the employee buys `quantity` vested options: pays the
  *  company, receives SHARE tokens, and the grant counts them as exercised. */
 export async function exercise(
@@ -211,6 +242,16 @@ export async function exercise(
   if (leftAt === undefined)
     throw new Error("Options can be bought only after leaving");
 
+  // the price, or the network's minimum for the payment output if that is more
+  const params = await builder.provider!.fetchProtocolParameters(Number.NaN);
+  const payment = purchasePayment(
+    quantity,
+    grant.exercisePrice,
+    companyAddress,
+    grantBox.input,
+    params.coinsPerUtxoSize,
+  );
+
   // valid strictly after the departure, and before the window closes
   const now = BigInt(Date.now());
   const from = now - 60_000n > leftAt ? now - 60_000n : leftAt + 1n;
@@ -243,11 +284,8 @@ export async function exercise(
       // the payment names the grant box it pays for (prevents double satisfaction)
       output({
         address: companyAddress,
-        value: { lovelace: quantity * grant.exercisePrice },
-        datum: {
-          type: "inline",
-          data: mConStr0([grantBox.input.txHash, grantBox.input.outputIndex]),
-        },
+        value: { lovelace: payment },
+        datum: { type: "inline", data: paymentDatum(grantBox.input) },
       }),
       validity({ from, until }),
       guard.pubKey({ keyHash: grant.employeeKeyHash }),

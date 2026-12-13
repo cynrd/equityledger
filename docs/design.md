@@ -57,6 +57,12 @@ address receives the price, and the employee receives the newly minted SHARE tok
 happens or nothing does, so neither side has to go first. The payment output names the grant box it pays
 for, so one payment cannot be counted for two grants (double satisfaction).
 
+Every output on Cardano must hold a minimum of ADA, set by the network ((160 + the output's size) x the
+`coinsPerUtxoSize` parameter; about 1.18 ADA for the payment output). A purchase cheaper than that pays the
+minimum instead (`purchasePayment` in `off-chain/src/equity/transactions.ts`, read from the current
+parameters, never hard-coded); the contract requires *at least* the price, so this is allowed, and the
+page shows the same amount before signing.
+
 ## A departure recorded by one side uses today's date
 
 Either the company or the employee can record a departure alone, but then the date must be "now": the
